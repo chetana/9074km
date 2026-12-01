@@ -31,7 +31,7 @@ const env = (k, d) => process.env[k] ?? fileEnv[k] ?? d
 const Bucket = env('GCS_BUCKET_NAME', 'chet-lys-coffre')
 const s3 = new S3Client({ region: env('S3_REGION', 'fr-par'), endpoint: env('S3_ENDPOINT', 'https://s3.fr-par.scw.cloud'), credentials: { accessKeyId: env('S3_ACCESS_KEY'), secretAccessKey: env('S3_SECRET_KEY') } })
 const BOX = env('BOX', '163.172.7.239')
-const BOX_KEY = env('BOX_KEY', `${process.env.HOME}/.ssh/chetbox`).replace(/^~/, process.env.HOME)
+const BOX_KEY = env('BOX_KEY', `${process.env.HOME}/.ssh/chetbox-admin`).replace(/^~/, process.env.HOME)
 const UPLOADER = env('IMPORT_UPLOADER', 'import')
 const TAG = '480p-v1'
 

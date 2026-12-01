@@ -53,7 +53,7 @@ const s3 = new S3Client({
 	credentials: { accessKeyId: env('S3_ACCESS_KEY'), secretAccessKey: env('S3_SECRET_KEY') }
 })
 const BOX = env('BOX', '163.172.7.239')
-const BOX_KEY = env('BOX_KEY', `${process.env.HOME}/.ssh/chetbox`).replace(/^~/, process.env.HOME)
+const BOX_KEY = env('BOX_KEY', `${process.env.HOME}/.ssh/chetbox-admin`).replace(/^~/, process.env.HOME)
 const UPLOADER = env('IMPORT_UPLOADER', 'import')
 
 const stem = (n) => n.replace(/\.[^.]+$/, '').toLowerCase()
