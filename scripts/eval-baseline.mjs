@@ -26,6 +26,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { execSync } from 'child_process'
 import { createSign } from 'crypto'
+import { pathToFileURL } from 'node:url'
 import {
 	buildTranslateSystem, buildTranslateUser, cleanKhmer, GLM_ADAPT, detectIsChet, translateBudget, pickTranslation,
 	termsEchoed, containsForeignScript, containsGluedLatin, glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped,
@@ -46,6 +47,8 @@ const ENV = Object.fromEntries(
 //    si une clé ClinePass traîne, même endpoint que la prod. Coût marginal ~0 (abonnement).
 //    Repli : la clé la plus récente du secret store OpenCode local (~/.local/share/opencode/auth.json,
 //    entrée « opencode-go ») — le .env peut contenir une clé expirée (vu le 02/12/2026). ──
+// Exporté pour eval-batch.mjs (batch des traductions) : un seul endroit pour la clé, les retries
+// et le format d'appel — jamais une copie désynchronisée.
 function localOpencodeGoKey() {
 	try {
 		const e = JSON.parse(readFileSync(`${process.env.HOME}/.local/share/opencode/auth.json`, 'utf8'))['opencode-go']
@@ -56,7 +59,7 @@ const CLINE_KEY = process.env.CLINE_API_KEY || ENV.CLINE_API_KEY
 const viaCline = !!CLINE_KEY
 const GO_KEYS = [ENV.OPENCODE_API_KEY, localOpencodeGoKey()].filter(Boolean)
 let goKeyIdx = 0
-async function callGlm(system, user) {
+export async function callGlm(system, user) {
 	const t0 = Date.now()
 	for (const withEffort of [true, false]) {
 		const body = {
@@ -104,7 +107,7 @@ function parseServiceAccountJson(raw) {
 	c.private_key = `-----BEGIN PRIVATE KEY-----\n${body.replace(/(.{64})/g, '$1\n')}\n-----END PRIVATE KEY-----\n`
 	return c
 }
-async function getAccessToken() {
+export async function getAccessToken() {
 	const c = parseServiceAccountJson(ENV.GCS_SERVICE_ACCOUNT_JSON)
 	const now = Math.floor(Date.now() / 1000)
 	const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
@@ -116,7 +119,7 @@ async function getAccessToken() {
 	})
 	return (await r.json()).access_token
 }
-async function callGemini(token, model, system, user, budget) {
+export async function callGemini(token, model, system, user, budget) {
 	const t0 = Date.now()
 	const url = `https://${LOCATION}-aiplatform.googleapis.com/v1/projects/${PROJECT}/locations/${LOCATION}/publishers/google/models/${model}:generateContent`
 	for (let attempt = 0; attempt < 3; attempt++) {
@@ -141,7 +144,8 @@ async function callGemini(token, model, system, user, budget) {
 }
 
 // ── validation : exactement la chaîne de décision de prod ──
-function score(caseDef, res) {
+// Exporté pour eval-batch.mjs : la comparaison batch ↔ baseline doit utiliser la MÊME chaîne.
+export function score(caseDef, res) {
 	const isChet = detectIsChet(caseDef.author)
 	let t
 	try { t = pickTranslation(res.raw) } catch (e) {
@@ -188,7 +192,11 @@ async function evalModel(model, provider, token, cases, runs) {
 }
 
 const pct = (n, d) => d ? `${Math.round(100 * n / d)} %` : '—'
-const pctl = (arr, p) => { if (!arr.length) return 0; const s = [...arr].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p / 100 * s.length))] }
+export const pctl = (arr, p) => { if (!arr.length) return 0; const s = [...arr].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p / 100 * s.length))] }
+
+// Importé comme module (eval-batch.mjs) → ne JAMAIS exécuter l'éval, ne fournir que les helpers.
+const isMain = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
+if (isMain) {
 
 const args = process.argv.slice(2)
 const opt = (name, dflt) => { const i = args.indexOf(name); return i === -1 ? dflt : args[i + 1] }
@@ -289,3 +297,5 @@ if (fails2.length) {
 }
 console.log(`\nRapport : ${outDir}/baseline-${date}.md`)
 process.exit(fails2.length === 0 ? 0 : 1)
+
+} // fin isMain

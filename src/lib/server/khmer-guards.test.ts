@@ -4,6 +4,7 @@ import {
 	containsForeignScript, containsGluedLatin, cleanKhmer, detectIsChet,
 	pickTranslation, pickSuggestion, termsEchoed, splitIntoChunks, translateBudget,
 	glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped,
+	buildTranslateSystem, buildBatchTranslateSystem, buildBatchTranslateUser, pickBatchTranslations,
 } from './khmer-guards'
 
 describe('containsForeignScript', () => {
@@ -330,5 +331,54 @@ describe('buildEventNameUser', () => {
 	})
 	it('conserve le khmer tel quel', () => {
 		expect(buildEventNameUser('ដំណើរកម្សាន្ត')).toContain('"ដំណើរកម្សាន្ត"')
+	})
+})
+
+describe('buildBatchTranslateSystem / buildBatchTranslateUser (batch)', () => {
+	it('le system batch garde les règles communes + schéma tableau results', () => {
+		const s = buildBatchTranslateSystem('Chet')
+		expect(s).toContain('CONTEXTE DU COUPLE')
+		expect(s).toContain('GLOSSAIRE')
+		expect(s).toContain('"results"')
+		expect(s).toContain('"i"')
+		// auteur Chet : la règle pronoms បង/អូน reste présente dans le batch
+		expect(s).toContain('AUTEUR DE CE MESSAGE = CHET')
+	})
+	it('le system single garde son schéma historique (pas de régression de prompt)', () => {
+		const s = buildTranslateSystem('Chet')
+		expect(s).toContain('{"lang":"code_langue","terms":')
+		expect(s).not.toContain('"results"')
+	})
+	it('le user batch liste les textes numérotés avec leur contexte, guillemets neutralisés', () => {
+		const u = buildBatchTranslateUser([
+			{ text: 'Disneyland "Paris"' },
+			{ text: 'Voyage', context: 'Chet: on part où ?' },
+		])
+		expect(u).toContain('indépendants')
+		expect(u).toContain('1.')
+		expect(u).toContain('2.')
+		expect(u).toContain("'Paris'")
+		expect(u).toContain('contexte récent')
+		expect(u).toContain('Voyage')
+	})
+})
+
+describe('pickBatchTranslations', () => {
+	it('parse un tableau complet et rend les items dans l\'ordre des indices', () => {
+		const raw = JSON.stringify({ results: [
+			{ i: 2, lang: 'en', en: 'Trip', kh: 'ដំណើរ', fr: 'Voyage' },
+			{ i: 1, lang: 'fr', en: 'Wedding', kh: 'អាពាហ៍ពិលាភ', fr: 'Mariage' },
+		] })
+		expect(pickBatchTranslations(raw, 2).map(t => t.fr)).toEqual(['Mariage', 'Voyage'])
+	})
+	it('throw sur JSON cassé, tableau de mauvaise taille, index dupliqué ou manquant', () => {
+		expect(() => pickBatchTranslations('pas json', 2)).toThrow()
+		expect(() => pickBatchTranslations('{"results":[]}', 2)).toThrow()
+		expect(() => pickBatchTranslations('{"results":[{"i":1,"lang":"fr","en":"a","kh":"ក","fr":"b"}]}', 2)).toThrow()
+		expect(() => pickBatchTranslations('{"results":[{"i":1,"lang":"fr","en":"a","kh":"ក","fr":"b"},{"i":1,"lang":"fr","en":"c","kh":"ដ","fr":"d"}]}', 2)).toThrow()
+	})
+	it('throw sur champ vide ou kh identique à fr/en (non-traduction)', () => {
+		expect(() => pickBatchTranslations('{"results":[{"i":1,"lang":"fr","en":"","kh":"ក","fr":"b"}]}', 1)).toThrow()
+		expect(() => pickBatchTranslations('{"results":[{"i":1,"lang":"fr","en":"a","kh":"a","fr":"a"}]}', 1)).toThrow()
 	})
 })

@@ -4,6 +4,11 @@ const translateMock = vi.fn()
 vi.mock('./vertex', () => ({ geminiTranslateAll: (...a: unknown[]) => translateMock(...a) }))
 const applyMock = vi.fn()
 vi.mock('./events-store', () => ({ applyTranslations: (...a: unknown[]) => applyMock(...a) }))
+const batchMock = vi.fn()
+vi.mock('./translate-batch', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	translateNamesBatch: (...a: unknown[]) => batchMock(...a),
+}))
 
 import { scheduleNameTranslation, healPendingNames, resetHealForTests } from './events-names'
 import { buildEventNameUser } from './khmer-guards'
@@ -11,8 +16,10 @@ import { resetEventLimitsForTests } from './events-limits'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
+const ev = (id: number, pending: boolean) => ({ id, nameSrcLang: 'fr' as const, namesPending: pending, names: { fr: `Chine ${id}`, en: `Chine ${id}`, kh: `Chine ${id}` } })
+
 beforeEach(() => {
-	translateMock.mockReset(); applyMock.mockReset().mockResolvedValue(true)
+	translateMock.mockReset(); applyMock.mockReset().mockResolvedValue(true); batchMock.mockReset()
 	resetEventLimitsForTests(); resetHealForTests()
 })
 
@@ -68,7 +75,6 @@ describe('scheduleNameTranslation', () => {
 })
 
 describe('healPendingNames', () => {
-	const ev = (id: number, pending: boolean) => ({ id, nameSrcLang: 'fr' as const, namesPending: pending, names: { fr: `Chine ${id}`, en: `Chine ${id}`, kh: `Chine ${id}` } })
 	it('relance seulement les noms en attente, avec le nom source', async () => {
 		translateMock.mockResolvedValue({ fr: 'Chine 1', en: 'China 1', kh: 'ចិន 1', lang: 'fr' })
 		expect(healPendingNames(1, [ev(1, true), ev(2, false)])).toBe(1)
@@ -84,5 +90,43 @@ describe('healPendingNames', () => {
 		expect(healPendingNames(1, [ev(1, true)], t0 + 11 * 60_000)).toBe(1)
 		expect(healPendingNames(1, [ev(1, true)], t0 + 22 * 60_000)).toBe(1)
 		expect(healPendingNames(1, [ev(1, true)], t0 + 33 * 60_000)).toBe(0)
+	})
+})
+
+describe('healPendingNames — batch (≥ 2 noms en attente)', () => {
+	it('N noms en attente : UN SEUL appel de batch (au lieu de N appels), écritures par évènement', async () => {
+		batchMock.mockResolvedValue([
+			{ fr: 'Chine 1', en: 'China 1', kh: 'ចិន 1', lang: 'fr' },
+			{ fr: 'Chine 2', en: 'China 2', kh: 'ចិន 2', lang: 'fr' },
+		])
+		expect(healPendingNames(1, [ev(1, true), ev(2, true), ev(3, false)])).toBe(2)
+		await flush()
+		expect(batchMock).toHaveBeenCalledTimes(1)
+		expect(batchMock).toHaveBeenCalledWith(['Chine 1', 'Chine 2'])
+		expect(translateMock).not.toHaveBeenCalled() // zéro appel individuel
+		expect(applyMock).toHaveBeenCalledTimes(2)
+		expect(applyMock).toHaveBeenCalledWith(1, 'fr', 'Chine 1', { fr: 'Chine 1', en: 'China 1', kh: 'ចិន 1' })
+		expect(applyMock).toHaveBeenCalledWith(2, 'fr', 'Chine 2', { fr: 'Chine 2', en: 'China 2', kh: 'ចិន 2' })
+	})
+
+	it('batch échoué (items null) → repli individuel par évènement (mêmes écritures)', async () => {
+		batchMock.mockResolvedValue([null, null])
+		translateMock.mockResolvedValue({ fr: 'Chine 1', en: 'China 1', kh: 'ចិន 1', lang: 'fr' })
+		expect(healPendingNames(1, [ev(1, true), ev(2, true)])).toBe(2)
+		await flush()
+		expect(batchMock).toHaveBeenCalledTimes(1)
+		expect(translateMock).toHaveBeenCalledTimes(2) // un appel individuel par évènement
+		expect(applyMock).toHaveBeenCalledTimes(2)
+	})
+
+	it('batch throw → repli individuel, jamais propagé', async () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		batchMock.mockRejectedValue(new Error('boom'))
+		translateMock.mockResolvedValue({ fr: 'Chine 1', en: 'China 1', kh: 'ចិន 1', lang: 'fr' })
+		expect(healPendingNames(1, [ev(1, true), ev(2, true)])).toBe(2)
+		await flush()
+		expect(translateMock).toHaveBeenCalledTimes(2)
+		expect(applyMock).toHaveBeenCalledTimes(2)
+		err.mockRestore()
 	})
 })

@@ -447,7 +447,10 @@ RENDU DES PRONOMS EN FRANÇAIS ET ANGLAIS (le point le plus important) :
 
 // Invariant (system) : contexte couple, règles, glossaire, schéma JSON — ne change que selon
 // l'auteur (2 variantes), donc cacheable côté GLM. Le message lui-même vit dans buildTranslateUser.
-export function buildTranslateSystem(author?: string): string {
+// Corps commun single/batch : tout ce qui précède le schéma JSON de sortie (contexte couple,
+// règles, glossaires). buildTranslateSystem ajoute le schéma historique, buildBatchTranslateSystem
+// le schéma tableau — les règles ne sont écrites qu'une fois (jamais deux copies désynchronisées).
+function translateRules(author?: string): string {
 	return `Tu es un assistant de traduction pour un couple : Chet (français) et Lys (cambodgienne).
 
 ${coupleContext(author)}
@@ -476,7 +479,13 @@ GLOSSAIRE (mot/notion → khmer à toujours utiliser) :
 ${GLOSSARY_LINES}
 
 GLOSSAIRE KHMER → FRANÇAIS/ANGLAIS (rendu à toujours utiliser quand CE mot khmer apparaît dans le message source) :
-${GLOSSARY_KH_LINES}
+${GLOSSARY_KH_LINES}`
+}
+
+// Invariant (system) : contexte couple, règles, glossaire, schéma JSON — ne change que selon
+// l'auteur (2 variantes), donc cacheable côté GLM. Le message lui-même vit dans buildTranslateUser.
+export function buildTranslateSystem(author?: string): string {
+	return `${translateRules(author)}
 
 Réponds UNIQUEMENT avec un JSON valide (sans markdown), avec CES clés DANS CET ORDRE EXACT :
 {"lang":"code_langue","terms":[{"src":"mot difficile du message","kh":"sa traduction khmère","fr":"sa traduction française (seulement si le mot difficile est en khmer)","en":"sa traduction anglaise (seulement si le mot difficile est en khmer)"}],"en":"text in English","kh":"អត្ថបទជាភាសាខ្មែរ","fr":"texte en français"}
@@ -484,6 +493,62 @@ Réponds UNIQUEMENT avec un JSON valide (sans markdown), avec CES clés DANS CET
 - "terms" : les mots/expressions difficiles de CE message (médical, couleur inhabituelle, montant, HEURE, MOT TENDRE ou SALUTATION adressée à l'autre, emprunt, ou mot du glossaire khmer ci-dessus) — engage-toi sur leur traduction AVANT de rédiger les phrases ; tableau vide [] si rien de difficile. Si le mot difficile est en khmer, renseigne aussi "fr" et "en" du terme
 - "en" AVANT "kh" : traduis d'abord en anglais (pivot), puis le khmer à partir du sens anglais déjà posé
 - "fr" en dernier : le message corrigé tel quel (même personne, même sens)`.trim()
+}
+
+// Variante BATCH (chantier item 61, 02/12/2026) : mêmes règles couple/glossaire, mais la SORTIE
+// est un tableau — un seul appel LLM traduit N textes indépendants (noms d'évènements en attente,
+// lots d'import) au lieu d'un appel par texte. Pas de "terms" : le suivi des termes difficiles
+// reste attaché au format single, les items de batch sont validés par pickBatchTranslations.
+export function buildBatchTranslateSystem(author?: string): string {
+	return `${translateRules(author)}
+
+Rôle ici : traduire UNE LISTE de textes indépendants dans les 2 autres langues — chaque texte est traité SÉPARÉMENT, comme s'il était seul (aucun lien de contexte entre les textes de la liste).
+
+Réponds UNIQUEMENT avec un JSON valide (sans markdown), avec CES clés DANS CET ORDRE EXACT :
+{"results":[{"i":1,"lang":"code_langue","en":"text in English","kh":"អត្ថបទជាភាសាខ្មែរ","fr":"texte en français"}]}
+- "results" : EXACTEMENT un objet par texte de la liste, triés par "i" croissant
+- "i" : numéro du texte dans la liste (1, 2, 3…) — reproduis TOUS les numéros, aucun manquant
+- "lang" : langue d'origine de CE texte — décide-le en PREMIER, "fr", "en" ou "kh" (chaque texte a la sienne)
+- "en" AVANT "kh" : traduis d'abord en anglais (pivot), puis le khmer à partir du sens anglais déjà posé
+- "fr" : le texte corrigé tel quel (même personne, même sens) — pas de champ "terms" dans ce format`.trim()
+}
+
+export function buildBatchTranslateUser(items: { text: string; context?: string }[]): string {
+	const blocks = items.map((it, idx) => {
+		const ctx = it.context ? `   (contexte récent : "${it.context.replace(/"/g, "'")} — pour lever les ambiguïtés de CE texte uniquement")\n` : ''
+		return `${idx + 1}.${ctx}   texte : "${it.text.replace(/"/g, "'")}"`
+	})
+	return `TEXTES À TRADUIRE (${items.length} textes indépendants — traite CHACUN séparément, sans lien entre eux, et applique le contexte de l'auteur ci-dessus à TOUS) :\n\n${blocks.join('\n')}`
+}
+
+// Note de relance batch — partagée entre la prod (translate-batch.ts) et les scripts d'éval
+// (eval-batch.mjs) pour que l'éval rejoue le prompt EXACT de la prod, relance comprise.
+export function buildBatchRetryNote(lastErr: string): string {
+	return `\n\nATTENTION : ta réponse précédente était inexploitable (${lastErr}). Réponds UNIQUEMENT avec le JSON complet demandé : un objet {"i":…,"lang":…,"en":…,"kh":…,"fr":…} par numéro, sans texte hors JSON.`
+}
+
+// Validation de forme de la SORTIE batch : tableau complet (count items), indices 1..n présents et
+// uniques, champs fr/en/kh non vides, kh ≠ fr/en (non-traduction). Rend les items dans l'ordre
+// 1..n (l'ordre du tableau du modèle est ignoré). Pick explicite : toute clé en plus est ignorée.
+export function pickBatchTranslations(raw: string, count: number): Array<Translations & { lang: string }> {
+	const t = JSON.parse(raw)
+	const arr = t?.results
+	if (!Array.isArray(arr) || arr.length !== count) throw new Error(`tableau results attendu (${count} items)`)
+	const byIndex = new Map<number, any>()
+	for (const r of arr) {
+		if (!r || !Number.isInteger(r.i) || r.i < 1 || r.i > count || byIndex.has(r.i)) throw new Error('index i manquant, hors bornes ou dupliqué')
+		byIndex.set(r.i, r)
+	}
+	return Array.from({ length: count }, (_, k) => {
+		const r = byIndex.get(k + 1)
+		if (typeof r.kh !== 'string' || !r.kh.trim()) throw new Error(`item ${k + 1} : champ kh manquant/vide`)
+		if (typeof r.fr !== 'string' || !r.fr.trim()) throw new Error(`item ${k + 1} : champ fr manquant/vide`)
+		if (typeof r.en !== 'string' || !r.en.trim()) throw new Error(`item ${k + 1} : champ en manquant/vide`)
+		if (r.kh === 'អត្ថបទជាភាសាខ្មែរ' || r.fr === 'texte en français' || r.en === 'text in English') throw new Error('placeholder du schéma recopié tel quel')
+		if (r.kh === r.fr || r.kh === r.en) throw new Error(`item ${k + 1} : kh identique à fr/en — probable non-traduction`)
+		const lang = r.lang === 'fr' || r.lang === 'en' || r.lang === 'kh' ? r.lang : ''
+		return { fr: r.fr, en: r.en, kh: r.kh, lang }
+	})
 }
 
 export function buildTranslateUser(text: string, previousMessage?: string): string {
