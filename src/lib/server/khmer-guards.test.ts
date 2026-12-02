@@ -5,6 +5,7 @@ import {
 	pickTranslation, pickSuggestion, termsEchoed, splitIntoChunks, translateBudget,
 	glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped,
 	buildTranslateSystem, buildBatchTranslateSystem, buildBatchTranslateUser, pickBatchTranslations,
+	buildTranslateUser,
 } from './khmer-guards'
 
 describe('containsForeignScript', () => {
@@ -360,6 +361,46 @@ describe('buildBatchTranslateSystem / buildBatchTranslateUser (batch)', () => {
 		expect(u).toContain("'Paris'")
 		expect(u).toContain('contexte récent')
 		expect(u).toContain('Voyage')
+	})
+})
+
+describe('caching du prompt système (chantier item 61 — cache implicite Gemini)', () => {
+	// Caching implicite Gemini 2.5 : actif par défaut, remise 90 % sur les tokens cachés, plancher
+	// 2 048 tokens, hit = préfixe byte-identique d'un appel à l'autre (doc Vertex "context-cache-overview").
+	// Le system est le seul préfixe cacheable (systemInstruction envoyé séparément du user dans
+	// geminiRequest) : il doit être déterministe par auteur et sans contenu variable.
+	it('le system est déterministe : deux appels au même auteur → byte-identique (préfixe cacheable)', () => {
+		expect(buildTranslateSystem('Chet')).toBe(buildTranslateSystem('Chet'))
+		expect(buildTranslateSystem('Lys')).toBe(buildTranslateSystem('Lys'))
+		expect(buildBatchTranslateSystem('Chet')).toBe(buildBatchTranslateSystem('Chet'))
+	})
+	it('le system ne contient aucun contenu variable (date, horodatage, id)', () => {
+		for (const a of ['Chet', 'Lys', undefined]) {
+			expect(buildTranslateSystem(a)).not.toMatch(/\d{4}-\d{2}-\d{2}|\bnow\b|new Date/i)
+			expect(buildBatchTranslateSystem(a)).not.toMatch(/\d{4}-\d{2}-\d{2}|\bnow\b|new Date/i)
+		}
+	})
+	it('la partie variable (message, contexte) vit dans le user, en FIN de prompt', () => {
+		// Le system ne contient jamais le message traduit : le préfixe cacheable ne bouge pas d'un
+		// appel à l'autre, seul le user (après le system) est retraité au prix plein.
+		const s = buildTranslateSystem('Chet')
+		expect(s).not.toContain('CONVERSATION RÉCENTE')
+		expect(s).not.toContain('Message : "')
+		const u = buildTranslateUser('Bonjour', 'Chet: salut')
+		expect(u.trimEnd().endsWith('Bonjour"')).toBe(true) // la variable est la dernière chose envoyée
+	})
+	it('les variantes (single/batch, Chet/Lys) partagent le même corps de règles avant le schéma', () => {
+		// Deux prompts qui divergent au premier token différent cassent le cache après ce token :
+		// le corps commun (contexte, règles, glossaires) doit être identique AVANT le schéma de sortie.
+		// Le batch insère son paragraphe « Rôle ici » entre les glossaires et son schéma — divergence
+		// assumée (schéma différent), mais tout ce que le single a avant son « Réponds UNIQUEMENT »
+		// doit être présent tel quel dans le batch.
+		const cut = buildTranslateSystem('Chet').indexOf('Réponds UNIQUEMENT')
+		expect(buildBatchTranslateSystem('Chet').startsWith(buildTranslateSystem('Chet').slice(0, cut))).toBe(true)
+		// Même chose pour les 2 auteurs : la seule divergence est le bloc auteur, elle tombe au même
+		// endroit dans les deux variantes (2 préfixes stables, 2 entrées de cache indépendantes).
+		expect(buildTranslateSystem('Chet').indexOf('AUTEUR DE CE MESSAGE'))
+			.toBe(buildTranslateSystem('Lys').indexOf('AUTEUR DE CE MESSAGE'))
 	})
 })
 

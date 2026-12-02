@@ -81,7 +81,11 @@ export async function callGlm(system, user) {
 			const c = d?.data?.choices?.[0]?.message?.content ?? d?.choices?.[0]?.message?.content ?? ''
 			const raw = c.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
 			const u = d?.usage ?? {}
-			return { raw, ms: Date.now() - t0, tin: u.prompt_tokens ?? 0, tout: u.completion_tokens ?? 0 }
+			// Cache du prompt côté provider (transparent) : format OpenAI-compatible
+			// (prompt_tokens_details.cached_tokens, fallback prompt_cache_hit_tokens). Pas
+			// d'action possible côté client — mesuré pour documenter (item 61, chantier 3).
+			const tcached = u.prompt_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? 0
+			return { raw, ms: Date.now() - t0, tin: u.prompt_tokens ?? 0, tout: u.completion_tokens ?? 0, tcached }
 		}
 	}
 }
@@ -138,7 +142,9 @@ export async function callGemini(token, model, system, user, budget) {
 		if (cand?.finishReason === 'MAX_TOKENS' && budget < 8192) { budget = Math.min(8192, budget * 2); continue }
 		const raw = (cand?.content?.parts?.[0]?.text ?? '').replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
 		const u = d?.usageMetadata ?? {}
-		return { raw, finish: cand?.finishReason, ms: Date.now() - t0, tin: u.promptTokenCount ?? 0, tout: u.candidatesTokenCount ?? 0 }
+		// Caching implicite (doc Vertex) : cachedContentTokenCount = tokens d'entrée servis depuis
+		// le cache (remise 90 % sur les 2.5). L'appel 1 peupfle le cache, les suivants le servent.
+		return { raw, finish: cand?.finishReason, ms: Date.now() - t0, tin: u.promptTokenCount ?? 0, tout: u.candidatesTokenCount ?? 0, tcached: u.cachedContentTokenCount ?? 0 }
 	}
 	return { err: '429 persistant', ms: Date.now() - t0 }
 }
@@ -181,7 +187,7 @@ async function evalModel(model, provider, token, cases, runs) {
 		for (let run = 1; run <= runs; run++) {
 			if (keyDead) { rows.push({ model, case: c.name, author: c.author, run, ms: 0, tin: 0, tout: 0, error: 'api_key_expired (clé OpenCode Go expirée — appel non envoyé)', caseOk: false, escalade: true, guardsOk: false }); continue }
 			const res = provider === 'glm' ? await callGlm(system, user) : await callGemini(token, model, system, user, translateBudget(c.text, 4))
-			const row = { model, case: c.name, author: c.author, run, ms: res.ms ?? 0, tin: res.tin ?? 0, tout: res.tout ?? 0 }
+			const row = { model, case: c.name, author: c.author, run, ms: res.ms ?? 0, tin: res.tin ?? 0, tout: res.tout ?? 0, tcached: res.tcached ?? 0 }
 			if (/api_key_expired/.test(res.err ?? '')) keyDead = true
 			if (res.err) { rows.push({ ...row, error: res.err, caseOk: false, escalade: true, guardsOk: false }); continue }
 			const s = score(c, res)
@@ -224,9 +230,15 @@ const summary = MODELS.map(m => {
 	const pron = r.filter(x => PRONOUN_CASES.some(c => c.name === x.case))
 	const price = PRICES[m.model]
 	const avg = k => ok.length ? ok.reduce((s, x) => s + x[k], 0) / ok.length : 0
-	// coût par message : le prompt système (~3-4 k tokens) est identique à chaque appel, donc
-	// la part dominante est l'entrée ; $/1000 messages comme dans bench-gemini-models.mjs.
+	// $/1000 messages. Deux comptabilités (item 61, chantier 3 — cache implicite Gemini, remise
+	// 90 % sur les tokens d'entrée servis depuis le cache) :
+	//  - costPer1000 : SANS cache (comptabilité historique — avant),
+	//  - costPer1000Cache : AVEC cache, calculé appel par appel (cached tokens à 10 % du prix
+	//    d'entrée) — le "après". GLM : abonnement, coût marginal 0 dans les deux cas.
+	const rowCost = x => price ? (((x.tin - x.tcached) * price[0] + x.tcached * price[0] * 0.1 + x.tout * price[1]) / 1000) : null
 	const cost = price ? ((avg('tin') * price[0] + avg('tout') * price[1]) / 1000) : null
+	const costCache = ok.length && price ? ok.reduce((s, x) => s + rowCost(x), 0) / ok.length : null
+	const cacheHit = ok.length ? avg('tcached') / Math.max(1, avg('tin')) : 0
 	return {
 		model: m.model, provider: m.provider, label: m.label,
 		appels: r.length, erreurs: r.filter(x => x.error).length,
@@ -237,7 +249,8 @@ const summary = MODELS.map(m => {
 		pronoms: `${pron.filter(x => x.caseOk).length}/${pron.length}`,
 		msAvg: Math.round(avg('ms')), msP50: pctl(r.map(x => x.ms), 50), msP95: pctl(r.map(x => x.ms), 95),
 		tokIn: Math.round(avg('tin')), tokOut: Math.round(avg('tout')),
-		costPer1000: cost,
+		tokCached: Math.round(avg('tcached')), cacheHit,
+		costPer1000: cost, costPer1000Cache: costCache,
 	}
 })
 
@@ -248,13 +261,17 @@ const lines = [
 	`- Commit : \`${commit}\` · ${cases.length} cas (${REGRESSION_CASES.length} régression + ${PRONOUN_CASES.length} pronoms) × ${runs} essai(s) × ${MODELS.length} modèles`,
 	'- Prompt importé de `khmer-guards.ts` (prompt prod réel) · cas de `scripts/translate-cases.mjs`',
 	'- « Escalades » = sorties que la prod aurait renvoyées à Gemini (les 6 raisons de `translateWithEscalation` + termsEchoed)',
+	'- « Cache hit » = usage.cachedContentTokenCount / promptTokenCount (Gemini, remise 90 %) ou usage.prompt_tokens_details.cached_tokens (GLM, transparent) — implicit caching actif par défaut, plancher 2 048 tokens',
 	'- Prix Vertex gemini-2.5-flash-lite ×2 au 01/01/2027 — à rejouer avant cette date pour mesurer la dérive',
 	'',
-	'| modèle | cas OK | prod OK (sans escalade) | escalades | régression | pronoms | erreurs | latence p50/p95 | tok in/out | $ / 1000 msg |',
-	'|---|---|---|---|---|---|---|---|---|---|',
+	'| modèle | cas OK | prod OK (sans escalade) | escalades | régression | pronoms | erreurs | latence p50/p95 | tok in/out | cache hit | $ / 1000 msg |',
+	'|---|---|---|---|---|---|---|---|---|---|---|',
 ]
 for (const s of summary) {
-	lines.push(`| ${s.model} | ${s.casOk}/${s.appels} (${pct(s.casOk, s.appels)}) | ${s.guardsOk}/${s.appels} (${pct(s.guardsOk, s.appels)}) | ${s.escalades}/${s.appels} | ${s.regression} | ${s.pronoms} | ${s.erreurs} | ${s.msP50} ms / ${s.msP95} ms | ${s.tokIn}/${s.tokOut} | ${s.costPer1000 != null ? `$${s.costPer1000.toFixed(2)}` : 'abonnement (0 marginal)'} |`)
+	const costCell = s.costPer1000Cache != null
+		? `$${s.costPer1000Cache.toFixed(2)} (cache ; sans : $${s.costPer1000.toFixed(2)})`
+		: 'abonnement (0 marginal)'
+	lines.push(`| ${s.model} | ${s.casOk}/${s.appels} (${pct(s.casOk, s.appels)}) | ${s.guardsOk}/${s.appels} (${pct(s.guardsOk, s.appels)}) | ${s.escalades}/${s.appels} | ${s.regression} | ${s.pronoms} | ${s.erreurs} | ${s.msP50} ms / ${s.msP95} ms | ${s.tokIn}/${s.tokOut} | ${pct(s.tokCached, s.tokIn)} (${s.tokCached}) | ${costCell} |`)
 }
 const fails = all.filter(x => !x.caseOk)
 if (fails.length) {
@@ -272,7 +289,7 @@ writeFileSync(base + `baseline-${date}.json`, JSON.stringify({ date, commit, cas
 writeFileSync(base + `baseline-${date}.md`, lines.join('\n'))
 
 // ── affichage console ──
-console.log('modèle'.padEnd(24) + 'cas OK   prod OK  escal.  régr.   pronoms  erreurs  latence p50/p95      $/1000 msg')
+console.log('modèle'.padEnd(24) + 'cas OK   prod OK  escal.  régr.   pronoms  erreurs  latence p50/p95   cache hit   $/1000 msg')
 for (const s of summary) {
 	console.log([
 		s.model.padEnd(24),
@@ -283,7 +300,8 @@ for (const s of summary) {
 		s.pronoms.padStart(8),
 		String(s.erreurs).padStart(7),
 		`${s.msP50} ms / ${s.msP95} ms`.padStart(19),
-		`  ${s.costPer1000 != null ? '$' + s.costPer1000.toFixed(2) : 'abonnement'}`,
+		pct(s.tokCached, s.tokIn).padStart(11),
+		`  ${s.costPer1000Cache != null ? '$' + s.costPer1000Cache.toFixed(2) + ' (cache)' : 'abonnement'}`,
 	].join(' '))
 }
 const fails2 = all.filter(x => !x.caseOk)

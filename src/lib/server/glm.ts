@@ -68,6 +68,15 @@ export async function chatCline(system: string, user: string, maxTokens = 300, m
 	throw lastError ?? new Error('ClinePass a échoué')
 }
 
+// Cache du prompt (item 61, chantier 3 — 02/12/2026) : décision « pas d'action ». L'endpoint Go
+// (chat/completions OpenAI-compatible) n'expose AUCUN contrôle de cache côté client ; le prompt
+// caching est géré en amont (transparent, visible seulement dans usage.prompt_tokens_details
+// .cached_tokens ou prompt_cache_hit_tokens selon le modèle) et connu instable via ce gateway
+// (issues opencode #33998/#63935 : cached_tokens retombe à ~500 malgré un prefix stable). La
+// seule chose qui compte côté appelant — un prefix byte-identique d'un appel à l'autre — est
+// déjà garanti : system = buildTranslateSystem (déterministe, testé dans khmer-guards.test.ts),
+// le message vit dans le user. ClinePass pareil (pas de champ cache exposé).
+
 const GO_URL = 'https://opencode.ai/zen/go/v1/chat/completions'
 const GLM_MODEL = 'glm-5.3-flash'
 const MAX_OUTPUT_CEILING = 8192

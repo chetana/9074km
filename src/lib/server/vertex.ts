@@ -70,6 +70,16 @@ function geminiEndpoint(project: string, model: string, location: string): strin
 }
 
 async function geminiRequest(systemInstruction: string, parts: object[], maxTokens = 300, models: readonly string[] = GEMINI_MODELS): Promise<string> {
+  // Caching implicite Gemini (doc Vertex « context-cache-overview ») : actif par défaut sur les
+  // 2.5, remise 90 % sur les tokens d'entrée servis depuis le cache, plancher 2 048 tokens (le
+  // prompt système de traduction en fait ~3-4 k → éligible). Le hit exige un PRÉFIXE
+  // byte-identique d'un appel à l'autre : d'où la structure ci-dessous, déjà optimale — tout le
+  // contenu stable (contexte couple, règles, glossaires, schéma) vit dans `systemInstruction`
+  // (sérialisé en tête), la partie variable (message, contexte conversation) dans le user, en
+  // fin. Rien de variable (horodatage, id…) ne doit JAMAIS entrer dans systemInstruction — les
+  // garde-fous de structure sont testés dans khmer-guards.test.ts (« caching du prompt système »).
+  // Les tokens réellement servis depuis le cache ressortent dans
+  // usageMetadata.cachedContentTokenCount, mesuré dans scripts/eval-baseline.mjs.
   const token = await getAccessToken()
   const project = env.VERTEX_PROJECT_ID ?? 'cykt-399216'
   const location = env.VERTEX_LOCATION ?? 'us-central1'
