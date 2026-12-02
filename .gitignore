@@ -39,3 +39,9 @@ app-flutter/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Rapports d'éval de traduction (rejoués chaque semaine, jamais commités)
+/evals/
+
+# Rapports d'éval traduction (rejoués chaque semaine — scripts/eval-baseline.mjs)
+/evals/
