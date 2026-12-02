@@ -7,11 +7,12 @@ import {
 	MAX_OUTPUT_CEILING, translateBudget, splitIntoChunks,
 	containsForeignScript, containsGluedLatin, cleanKhmer, detectIsChet,
 	pickTranslation, pickSuggestion, termsEchoed, GLOSSARY_LINES, GLOSSARY_KH_LINES,
-	glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped,
+	glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped, suspectKhmerIssue,
+	type TranslationIssueReason,
 	buildTranslateSystem, buildTranslateUser, coupleContext,
 } from './khmer-guards'
 
-type TranslationIssueReason = 'foreign_script' | 'glued_latin' | 'glossary_miss' | 'number_drift' | 'tenderness_added' | 'pronoun_swapped'
+// Type déplacé dans khmer-guards.ts (02/12/2026) : chaîne de décision partagée prod/éval/journal.
 
 export type { Translations, GeminiSuggestion, LessonItem, TranslateTerm }
 
@@ -220,19 +221,14 @@ async function translateWithEscalation(
   const budget = translateBudget(text, budgetFactor)
   const isChet = detectIsChet(author)
 
-  // Contrôles déterministes de la sortie khmère (null = rien de suspect). glossaryEchoed/
-  // numbersPreserved lisent la SOURCE directement — trouvés le 24/09/2026 après un bug où le khmer
-  // inventait un mot pour "ma chérie" (fr/en toujours corrects dans la même génération) sans que le
-  // modèle n'annonce jamais de terme difficile pour ça dans `terms[]` : termsEchoed seul ne pouvait
-  // rien détecter.
-  const suspect = (t: Translations): TranslationIssueReason | null =>
-    containsForeignScript(t.kh) ? 'foreign_script'
-      : containsGluedLatin(t.kh) ? 'glued_latin'
-      : !glossaryEchoed(text, t, isChet) ? 'glossary_miss'
-      : !numbersPreserved(text, t.kh) ? 'number_drift'
-      : tendernessAdded(text, t) ? 'tenderness_added'
-      : pronounSwapped(text, t.kh, isChet) ? 'pronoun_swapped'
-      : null
+  // Contrôles déterministes de la sortie khmère (null = rien de suspect) — chaîne UNIQUE
+  // suspectKhmerIssue (khmer-guards.ts), partagée avec geminiSuggest et l'éval : les garde-fous
+  // renforcés du 02/12/2026 (ratio khmer, sortie trop courte, répétitions, fr==en) y vivent aussi.
+  // glossaryEchoed/numbersPreserved lisent la SOURCE directement — trouvés le 24/09/2026 après un
+  // bug où le khmer inventait un mot pour "ma chérie" (fr/en toujours corrects dans la même
+  // génération) sans que le modèle n'annonce jamais de terme difficile pour ça dans `terms[]` :
+  // termsEchoed seul ne pouvait rien détecter.
+  const suspect = (t: Translations): TranslationIssueReason | null => suspectKhmerIssue(text, t, isChet)
 
   let light: { t: Translations & { terms: TranslateTerm[] }; engine: 'glm' | 'gemini'; viaFallback?: boolean } | null = null
   try {
@@ -384,13 +380,9 @@ export async function geminiSuggest(text: string, authorLang: 'fr' | 'kh', previ
   let reason: TranslationIssueReason | null = null
   try {
     s = await attempt(COUPLE_MODELS, false)
-    reason = containsForeignScript(s.kh) ? 'foreign_script'
-      : containsGluedLatin(s.kh) ? 'glued_latin'
-      : !glossaryEchoed(text, s, isChet) ? 'glossary_miss'
-      : !numbersPreserved(text, s.kh) ? 'number_drift'
-      : tendernessAdded(text, s) ? 'tenderness_added'
-      : pronounSwapped(text, s.kh, isChet) ? 'pronoun_swapped'
-      : null
+    // Même chaîne UNIQUE que translateWithEscalation (khmer-guards.ts) : garde-fous renforcés
+    // du 02/12/2026 inclus (ratio khmer, sortie trop courte, répétitions, fr==en).
+    reason = suspectKhmerIssue(text, s, isChet)
     if (reason) { badKh = s.kh; throw new Error('khmer suspect (script étranger, latin collé, ou glossaire/nombre non respecté)') }
   } catch (e) {
     console.warn(`[suggest] moteur léger échoué ou suspect (${(e as Error).message}) → escalade Gemini fort (bypass GLM)`)

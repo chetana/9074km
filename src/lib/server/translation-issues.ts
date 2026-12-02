@@ -4,12 +4,16 @@
 // Relu périodiquement via un skill dédié qui propose des ajouts au lexique (GLM_ADAPT / vertex.ts)
 // — validés par Chetana avant merge, jamais appliqués automatiquement.
 import { getGcsBucket } from './gcs'
+import { type TranslationIssueReason } from './khmer-guards'
 
 export interface TranslationIssue {
 	// glossary_miss/number_drift ajoutés le 24/09/2026 : glossaryEchoed/numbersPreserved lisent la
 	// SOURCE directement (khmer-guards.ts), contrairement à termsEchoed qui dépend du modèle pour
 	// annoncer un terme difficile dans `terms[]` — ils couvrent le cas où il ne l'annonce jamais.
-	reason: 'foreign_script' | 'glued_latin' | 'glossary_miss' | 'number_drift' | 'tenderness_added' | 'pronoun_swapped' | 'parse_failure' | 'shape_invalid'
+	// khmer_ratio/too_short/repetition/fr_en_identical ajoutés le 02/12/2026 (item 61, chantier 4) :
+	// le type fait référence à TranslationIssueReason de khmer-guards.ts (source unique) + les
+	// raisons techniques parse_failure/shape_invalid qui ne passent jamais par la chaîne suspect.
+	reason: TranslationIssueReason | 'parse_failure' | 'shape_invalid'
 	sourceText: string
 	author?: string
 	badKh: string

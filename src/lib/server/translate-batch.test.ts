@@ -111,6 +111,27 @@ describe('translateNamesBatch', () => {
 		expect(out[0]).toEqual({ fr: 'F1', en: 'x', kh: 'កែ', lang: 'fr' })
 	})
 
+	it('garde-fous renforcés 02/12 : khmer quasi absent, sortie trop courte, répétition en boucle, fr==en (source khmère) → item null', async () => {
+		// 1 : kh presque tout en latin (ratio 10 % < 30 %) · 2 : sortie 6 caractères pour une
+		// entrée longue (too_short) · 3 : token répété 4 fois de suite · 4 : source khmère, en = fr
+		chatGoMock.mockResolvedValueOnce(reply(
+			[1, 'fr', 'bonjour bonjour', 'Hello there friend indeed បាទ', 'un nom d évènement assez long pour juger'],
+			[2, 'fr', 'x', 'បាទហើយ', "un nom d'évènement très très long là"],
+			[3, 'fr', 'x', 'ហត់ ហត់ ហត់ ហត់', 'F3'],
+			[4, 'kh', "J'ai mangé.", 'បាទ ញ៉ាំហើយ។', "J'ai mangé."],
+		))
+		const out = await translateNamesBatch([
+			'un nom d évènement assez long pour juger',
+			"un nom d'évènement très très long là",
+			'F3',
+			'មានបាយហើយឬនៅ?',
+		])
+		expect(out[0]).toBeNull() // khmer_ratio
+		expect(out[1]).toBeNull() // too_short
+		expect(out[2]).toBeNull() // repetition
+		expect(out[3]).toBeNull() // fr_en_identical
+	})
+
 	it('échec moteur (throw chatGo) → tous items null, jamais de throw vers l\'appelant', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 		chatGoMock.mockRejectedValue(new Error('GLM 503'))

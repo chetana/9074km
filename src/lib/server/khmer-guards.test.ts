@@ -4,6 +4,8 @@ import {
 	containsForeignScript, containsGluedLatin, cleanKhmer, detectIsChet,
 	pickTranslation, pickSuggestion, termsEchoed, splitIntoChunks, translateBudget,
 	glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped,
+	khmerRatioTooLow, khmerTooShort, khmerRepetition, looksTruncatedJson, frEnIdentical,
+	suspectKhmerIssue,
 	buildTranslateSystem, buildBatchTranslateSystem, buildBatchTranslateUser, pickBatchTranslations,
 	buildTranslateUser,
 } from './khmer-guards'
@@ -316,6 +318,129 @@ describe('pronounSwapped', () => {
 		// faux positif mesuré à l'éval : « ma chérie » s'adresse à Lys sans « tu »
 		expect(pronounSwapped('Bonjour ma chérie, je suis rentré vers 22h', 'សួស្តីអូនសម្លាញ់ បងត្រឡប់មកផ្ទះវិញម៉ោង១០យប់', true)).toBe(false)
 		expect(pronounSwapped('អូនហត់', 'អូនហត់', true)).toBe(false)
+	})
+})
+
+// ── Garde-fous anti-sortie-suspecte renforcés (item 61, chantier 4 — 02/12/2026) ──
+// Chaque règle est calibrée sur les 118 sorties stockées de evals/baseline-2026-12-02.json :
+// zéro drapeau sur les sorties bonnes (floor mesuré : ratio khmer ≥ 71 %, longueur ≥ 45 %),
+// drapeau sur les échecs documentés (fr==en) et sur les familles de corruption historiques
+// (journal translation-issues). Les seuils sont volontairement LOIN du floor des sorties valides.
+
+describe('khmerRatioTooLow — ratio du bloc khmer U+1780–17FF', () => {
+	it('drapeau : sortie censée khmer presque entièrement en latin (corruption type បុortonexus étendue)', () => {
+		expect(khmerRatioTooLow('this is a failure, no khmer at all in here')).toBe(true)
+		expect(khmerRatioTooLow('This is latin text ក with barely any ស khmer characters in the whole output')).toBe(true) // 2 kh / ~78
+	})
+	it('pas de drapeau : la sortie la plus latinisée de la baseline (71 % khmer, សំបុត្រ + Disneyland) passe', () => {
+		expect(khmerRatioTooLow('មិនថាជាសំបុត្រយន្តហោះរបស់អូន ឬសំបុត្រ Disney ឡែណដ។')).toBe(false)
+		expect(khmerRatioTooLow('បងហត់ណាស់យប់នេះ នឹកអូនណាស់។')).toBe(false)
+	})
+	it('pas de drapeau sur les micro-sorties (< 12 caractères) : un nom latin isolé y domine forcément', () => {
+		expect(khmerRatioTooLow('iPhone 15')).toBe(false)
+		expect(khmerRatioTooLow('OK 👍')).toBe(false)
+		expect(khmerRatioTooLow('')).toBe(false)
+		expect(khmerRatioTooLow(undefined)).toBe(false)
+	})
+	it('les chiffres khmers (U+17E0–17E9) comptent comme khmer : "១៥€" n\'est pas suspect', () => {
+		expect(khmerRatioTooLow('១៥ អឺរ៉ូ ទៀត។')).toBe(false)
+	})
+})
+
+describe('khmerTooShort — sortie khmère anormalement courte (< 40 % de l\'entrée)', () => {
+	it('drapeau : une entrée longue rendue en 2 mots (sortie tronquée en cours de génération)', () => {
+		expect(khmerTooShort('Bonjour ma chérie, je suis rentré vers 22h et je pars au travail demain tôt', 'បាទ អូន។')).toBe(true)
+		expect(khmerTooShort("J'ai mis de la crème sur mon visage, ma peau est toute douce, bisous", 'បាទអូន។')).toBe(true)
+	})
+	it('pas de drapeau : la traduction la plus compacte de la baseline (45 %, ហត់ = 1 mot pour tout) passe', () => {
+		expect(khmerTooShort('Je suis tellement fatigué ce soir', 'បងហត់ណាស់យប់នេះ')).toBe(false)
+		expect(khmerTooShort("J'ai mis de la crème sur mon visage, ma peau est toute douce", 'បងដាក់ក្រែមលើមុខ ស្បែកបងទន់អស់។')).toBe(false)
+	})
+	it('ne juge pas une source khmère (kh = correction du khmer, longueur ~1:1)', () => {
+		expect(khmerTooShort('អូនហត់ណាស់យប់នេះ', 'អូនហត់')).toBe(false)
+	})
+	it('pas de drapeau sur les micro-sorties (< 6 caractères) : réponse d\'un mot déjà rejetée par la forme', () => {
+		expect(khmerTooShort('Bonjour ma chérie, je suis rentré vers 22h', 'OK')).toBe(false)
+		expect(khmerTooShort('Bonjour', '')).toBe(false)
+	})
+})
+
+describe('khmerRepetition — boucles de répétition (hallucination en boucle)', () => {
+	it('drapeau : un token répété 4 fois de suite', () => {
+		expect(khmerRepetition('ហត់ ហត់ ហត់ ហត់ យប់នេះ')).toBe(true)
+	})
+	it('drapeau : un bigramme répété (boucle typique de génération)', () => {
+		expect(khmerRepetition('នឹកអូន ណាស់ នឹកអូន ណាស់ នឹកអូន ណាស់')).toBe(true)
+	})
+	it('drapeau : le texte entier dupliqué', () => {
+		expect(khmerRepetition('បងហត់ណាស់យប់នេះ នឹកអូនណាស់បងហត់ណាស់យប់នេះ នឹកអូនណាស់')).toBe(true)
+	})
+	it('pas de drapeau : les répétitions légitimes du khmer (ស៊ូៗ, rires, insistance courte)', () => {
+		expect(khmerRepetition('បងត្រូវស៊ូៗ អូនស្តារវិញឆាប់។')).toBe(false)
+		expect(khmerRepetition('ហាហា ហាហា បងពូកែធ្វើណាស់')).toBe(false)
+		expect(khmerRepetition('បងហត់ ហត់ យប់នេះ')).toBe(false) // 2 fois seulement, pas 4
+		expect(khmerRepetition('អូននឹកបងណាស់។')).toBe(false)
+		expect(khmerRepetition('')).toBe(false)
+		expect(khmerRepetition(undefined)).toBe(false)
+	})
+})
+
+describe('looksTruncatedJson — JSON coupé (MAX_TOKENS / coupure réseau)', () => {
+	it('drapeau : JSON coupé en pleine chaîne (le cas réel du 02/12 : "Unexpected end of JSON input")', () => {
+		expect(looksTruncatedJson('{"lang":"fr","terms":[],"en":"I think","kh":"អ')).toBe(true)
+		expect(looksTruncatedJson('{"lang":"fr"')).toBe(true)
+		expect(looksTruncatedJson('{"results":[{"i":1,"kh":"អ},{"i":2')).toBe(true)
+	})
+	it('pas de drapeau : JSON complet, chaîne vide, ou texte non-JSON (refus du modèle ≠ troncature)', () => {
+		expect(looksTruncatedJson('{"lang":"fr","terms":[],"en":"ok","kh":"អូ","fr":"ok"}')).toBe(false)
+		expect(looksTruncatedJson('')).toBe(false)
+		expect(looksTruncatedJson('pas json du tout')).toBe(false)
+		expect(looksTruncatedJson(undefined)).toBe(false)
+	})
+	it('distingue troncature et JSON invalide complet (accolades équilibrées mais contenu faux)', () => {
+		expect(looksTruncatedJson('{lang: fr}')).toBe(false) // malformé mais PAS tronqué
+	})
+})
+
+describe('frEnIdentical — "en" contenant le français (non-traduction, échec réel du 02/12)', () => {
+	it('drapeau : le cas réel — khmer source, fr et en identiques ("Chéri, as-tu déjà mangé ?" dans les 2)', () => {
+		expect(frEnIdentical('បងញ៉ាំបាយហើយឬនៅ?', 'Chéri, as-tu déjà mangé ?', 'Chéri, as-tu déjà mangé ?')).toBe(true)
+	})
+	it('pas de drapeau : en traduit vraiment, ou rendu identique trop court pour juger', () => {
+		expect(frEnIdentical('បងញ៉ាំបាយហើយឬនៅ?', 'Chéri, as-tu déjà mangé ?', 'Have you eaten yet?')).toBe(false)
+		expect(frEnIdentical('បងញ៉ាំបាយហើយឬនៅ?', 'OK', 'OK')).toBe(false)
+		expect(frEnIdentical('បងញ៉ាំបាយហើយឬនៅ?', '', '')).toBe(false)
+	})
+	it('ne juge pas une source fr/en : un rendu fr===en y reste possible pour un nom pur', () => {
+		expect(frEnIdentical('Disneyland Paris', 'Disneyland Paris', 'Disneyland Paris')).toBe(false)
+	})
+})
+
+describe('suspectKhmerIssue — chaîne de décision unique (prod vertex.ts + éval)', () => {
+	// Ordre : corruption certaine (script/latin collé) → heuristiques structurelles renforcées
+	// (02/12/2026) → heuristiques de sens (glossaire, nombres, tendresse, pronoms).
+	it('échec réel du 02/12 (gemini-lite) : fr==en pour une source khmère → fr_en_identical', () => {
+		expect(suspectKhmerIssue('បងញ៉ាំបាយហើយឬនៅ?', {
+			kh: 'បងញ៉ាំបាយហើយឬនៅ?', fr: 'Chéri, as-tu déjà mangé ?', en: 'Chéri, as-tu déjà mangé ?',
+		}, false)).toBe('fr_en_identical')
+	})
+	it('les sorties valides de la baseline ne déclenchent RIEN (même la plus compacte et la plus latinisée)', () => {
+		expect(suspectKhmerIssue('Je suis tellement fatigué ce soir', {
+			kh: 'បងហត់ណាស់យប់នេះ', fr: 'Je suis tellement fatigué ce soir', en: "I'm so tired tonight",
+		}, true)).toBeNull()
+		expect(suspectKhmerIssue('le billet pour Disneyland', {
+			kh: 'មិនថាជាសំបុត្រយន្តហោះរបស់អូន ឬសំបុត្រ Disney ឡែណដ។', fr: 'billet', en: 'ticket',
+		}, false)).toBeNull()
+	})
+	it('la corruption historique reste attrapée AVANT les nouvelles règles (latin collé → glued_latin)', () => {
+		expect(suspectKhmerIssue('les boutons', {
+			kh: 'បុortonexus នៅលើមុខ', fr: 'les boutons', en: 'pimples',
+		}, true)).toBe('glued_latin')
+	})
+	it('une sortie tronquée en cours de génération → too_short', () => {
+		expect(suspectKhmerIssue('Bonjour ma chérie, je suis rentré vers 22h et je pars au travail tôt demain', {
+			kh: 'បាទ អូន។', fr: 'Bonjour', en: 'Hello',
+		}, true)).toBe('too_short')
 	})
 })
 

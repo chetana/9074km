@@ -9,9 +9,10 @@
  * Mêmes garanties que eval-translate.mjs / bench-gemini-models.mjs :
  *  - le prompt système est IMPORTÉ de src/lib/server/khmer-guards.ts (jamais une copie),
  *  - les cas viennent de scripts/translate-cases.mjs (régression + protocole pronoms),
- *  - la validation est celle de la prod : pickTranslation (forme) + les 6 raisons d'escalade
- *    de translateWithEscalation (foreign_script, glued_latin, glossary_miss, number_drift,
- *    tenderness_added, pronoun_swapped) + termsEchoed + le check propre à chaque cas.
+ *  - la validation est celle de la prod : pickTranslation (forme) + la chaîne d'escalade
+ *    suspectKhmerIssue de translateWithEscalation (foreign_script, glued_latin, khmer_ratio,
+ *    too_short, repetition, fr_en_identical, glossary_miss, number_drift, tenderness_added,
+ *    pronoun_swapped) + termsEchoed + le check propre à chaque cas.
  *
  * Usage :
  *   node --experimental-strip-types scripts/eval-baseline.mjs                  # tous les cas, 1 essai
@@ -29,7 +30,7 @@ import { createSign } from 'crypto'
 import { pathToFileURL } from 'node:url'
 import {
 	buildTranslateSystem, buildTranslateUser, cleanKhmer, GLM_ADAPT, detectIsChet, translateBudget, pickTranslation,
-	termsEchoed, containsForeignScript, containsGluedLatin, glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped,
+	termsEchoed, suspectKhmerIssue, looksTruncatedJson,
 } from '../src/lib/server/khmer-guards.ts'
 import { REGRESSION_CASES, PRONOUN_CASES } from './translate-cases.mjs'
 
@@ -155,16 +156,15 @@ export function score(caseDef, res) {
 	const isChet = detectIsChet(caseDef.author)
 	let t
 	try { t = pickTranslation(res.raw) } catch (e) {
-		return { shapeErr: `forme: ${e.message}`, caseOk: false, suspect: null, escalade: true, flags: {} }
+		// JSON tronqué classé à part : budget de sortie dépassé (MAX_TOKENS/coupure), pas une
+		// hallucination — l'escalade existe déjà via ce throw, la raison ne sert qu'au rapport.
+		const trunc = looksTruncatedJson(res.raw) ? 'json_truncated' : ''
+		return { shapeErr: `forme: ${e.message}${trunc ? ` [${trunc}]` : ''}`, caseOk: false, suspect: trunc || null, escalade: true, flags: {} }
 	}
 	t.kh = cleanKhmer(t.kh)
-	const suspect = containsForeignScript(t.kh) ? 'foreign_script'
-		: containsGluedLatin(t.kh) ? 'glued_latin'
-		: !glossaryEchoed(caseDef.text, t, isChet) ? 'glossary_miss'
-		: !numbersPreserved(caseDef.text, t.kh) ? 'number_drift'
-		: tendernessAdded(caseDef.text, t) ? 'tenderness_added'
-		: pronounSwapped(caseDef.text, t.kh, isChet) ? 'pronoun_swapped'
-		: null
+	// Même chaîne que la prod (suspectKhmerIssue, khmer-guards.ts) : garde-fous renforcés du
+	// 02/12/2026 inclus (ratio khmer, sortie trop courte, répétitions, fr==en).
+	const suspect = suspectKhmerIssue(caseDef.text, t, isChet)
 	const termsMiss = !termsEchoed(t, caseDef.text)
 	const flags = {}
 	if (suspect) flags[suspect] = true
@@ -260,7 +260,7 @@ const lines = [
 	'',
 	`- Commit : \`${commit}\` · ${cases.length} cas (${REGRESSION_CASES.length} régression + ${PRONOUN_CASES.length} pronoms) × ${runs} essai(s) × ${MODELS.length} modèles`,
 	'- Prompt importé de `khmer-guards.ts` (prompt prod réel) · cas de `scripts/translate-cases.mjs`',
-	'- « Escalades » = sorties que la prod aurait renvoyées à Gemini (les 6 raisons de `translateWithEscalation` + termsEchoed)',
+	'- « Escalades » = sorties que la prod aurait renvoyées à Gemini (la chaîne suspectKhmerIssue de `translateWithEscalation` + termsEchoed)',
 	'- « Cache hit » = usage.cachedContentTokenCount / promptTokenCount (Gemini, remise 90 %) ou usage.prompt_tokens_details.cached_tokens (GLM, transparent) — implicit caching actif par défaut, plancher 2 048 tokens',
 	'- Prix Vertex gemini-2.5-flash-lite ×2 au 01/01/2027 — à rejouer avant cette date pour mesurer la dérive',
 	'',

@@ -10,7 +10,8 @@
 import { chatGo } from './glm'
 import {
 	buildBatchTranslateSystem, buildBatchTranslateUser, buildBatchRetryNote, pickBatchTranslations,
-	cleanKhmer, containsForeignScript, containsGluedLatin, MAX_OUTPUT_CEILING,
+	cleanKhmer, containsForeignScript, containsGluedLatin, khmerRatioTooLow, khmerTooShort,
+	khmerRepetition, frEnIdentical, MAX_OUTPUT_CEILING,
 } from './khmer-guards'
 
 export interface BatchTranslations { fr: string; en: string; kh: string; lang: string }
@@ -74,7 +75,7 @@ async function translateGroup(texts: string[]): Promise<BatchItem[]> {
 		try {
 			const raw = await chatGo(system, user + retryNote, budget)
 			const parsed = pickBatchTranslations(raw, texts.length)
-			return parsed.map(guardItem)
+			return parsed.map((t, i) => guardItem(t, texts[i]))
 		} catch (e) {
 			lastErr = String((e as Error)?.message ?? e).slice(0, 200)
 			console.warn(`[batch] sortie inexploitable (essai ${attempt + 1}/${BATCH_RETRIES + 1}) : ${lastErr}`)
@@ -84,10 +85,18 @@ async function translateGroup(texts: string[]): Promise<BatchItem[]> {
 }
 
 // Garde-fous khmer item par item (khmer-guards.ts) : nettoyage de la romanisation latine, puis
-// rejet des corruptions qui s'y sont déjà vues en prod (script étranger, latin collé).
-function guardItem(t: BatchTranslations): BatchItem {
+// rejet des corruptions qui se sont déjà vues en prod. Les garde-fous renforcés du 02/12/2026
+// (item 61, chantier 4) s'appliquent aussi : ratio khmer, sortie trop courte, répétitions en
+// boucle, fr==en pour une source khmère. Restent HORS batch les heuristiques de sens liées à
+// l'auteur (glossaire pronom, tendresse) : un nom d'évènement n'a pas d'auteur connu.
+// Item null = l'appelant décide du repli individuel (geminiTranslateAll) — jamais d'envoi tel quel.
+function guardItem(t: BatchTranslations, src: string): BatchItem {
 	const kh = cleanKhmer(t.kh)
 	if (containsForeignScript(kh)) return null
 	if (containsGluedLatin(kh)) return null
+	if (khmerRatioTooLow(kh)) return null
+	if (khmerTooShort(src, kh)) return null
+	if (khmerRepetition(kh)) return null
+	if (frEnIdentical(src, t.fr, t.en)) return null
 	return { ...t, kh }
 }

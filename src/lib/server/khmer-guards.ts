@@ -59,6 +59,128 @@ export function containsGluedLatin(s?: string): boolean {
 	return GLUED_LATIN.test(s ?? '')
 }
 
+// ── Garde-fous renforcés (item 61, chantier 4 — 02/12/2026) : familles de corruption qui ont déjà
+// atteint le rendu par le passé et que script-étranger/latin-collé ne couvrent pas. Chaque seuil est
+// calibré sur les 118 sorties stockées de evals/baseline-2026-12-02.json (aucun drapeau sur les
+// sorties valides, marges mesurées en commentaire) — jamais une règle « au cas où ». ──
+
+// Ratio du bloc khmer U+1780–17FF (chiffres khmers U+17E0–17E9 inclus) : une sortie « kh » doit être
+// majoritairement en écriture khmère. Un texte quasi entièrement latin (modèle resté en fr/en, ou
+// corruption étendue type « បុortonexus » sur toute la chaîne) ressort en dessous de 30 %. Plancher
+// mesuré sur les sorties VALIDES de la baseline : 71 % (noms propres latins translittérés autour) —
+// la marge est large. Les micro-sorties (< 12 caractères) ne sont pas jugées : un nom propre latin
+// seul y domine mécaniquement (« iPhone 15 »), et la forme (champ vide) ou GLUED_LATIN les couvre.
+const KH_BLOCK = /[\u1780-\u17FF]/
+export function khmerRatio(kh?: string): number | null {
+	const s = (kh ?? '').trim()
+	if (s.length < 12) return null
+	const chars = [...s]
+	return chars.filter(c => KH_BLOCK.test(c)).length / chars.length
+}
+export function khmerRatioTooLow(kh?: string): boolean {
+	const r = khmerRatio(kh)
+	return r !== null && r < 0.30
+}
+
+// Longueur anormale : une sortie khmère < 40 % de la longueur de l'entrée fr/en signale une
+// génération tronquée en cours de route (le khmer rend tout le sens avec ~la même taille de
+// chaîne, voire plus — khmer sans espaces entre syllabes). Floor mesuré sur la baseline : 45 %
+// (« Je suis tellement fatigué ce soir » → « បងហត់ណាស់យប់នេះ ») — le seuil 40 % laisse 5 pts.
+// Pas de jugement pour une source khmère (kh = correction du khmer, longueur ~1:1) ni sur les
+// micro-sorties (< 6 caractères : réponses d'un mot, déjà rejetées par la validation de forme).
+export function khmerTooShort(sourceText: string, kh?: string): boolean {
+	if (!sourceText || KH_BLOCK.test(sourceText)) return false
+	const s = (kh ?? '').trim()
+	if (s.length < 6) return false
+	return s.length < 0.4 * sourceText.length
+}
+
+// Boucles de répétition — signature d'une génération qui tourne en rond (hallucination) :
+//  - un token répété 4 fois DE SUITE (2-3 fois reste légitime : insistance, rires « ហាហា ហាហា ») ;
+//  - un bigramme/trigramme adjacent répété (A B A B A B — 3 occurrences consécutives du morceau) ;
+//  - le texte entier dupliqué (le modèle a recraché sa propre sortie).
+// Faux positifs écartés par construction : « ស៊ូៗ » (reduplication écrite, UN token) passe.
+export function khmerRepetition(kh?: string): boolean {
+	const t = (kh ?? '').trim()
+	const toks = t.split(/\s+/).filter(Boolean)
+	if (toks.length >= 4) {
+		let run = 1
+		for (let i = 1; i < toks.length; i++) {
+			run = toks[i] === toks[i - 1] ? run + 1 : 1
+			if (run >= 4) return true
+		}
+	}
+	for (let n = 2; n <= 3; n++) {
+		if (toks.length < 2 * n + 2) continue
+		let run = 0
+		for (let i = n; i + n <= toks.length; i++) {
+			run = toks.slice(i - n, i).join(' ') === toks.slice(i, i + n).join(' ') ? run + 1 : 0
+			if (run >= 2) return true
+		}
+	}
+	if (t.length >= 16 && t.length % 2 === 0 && t === t.slice(0, t.length / 2).repeat(2)) return true
+	return false
+}
+
+// JSON tronqué (MAX_TOKENS, coupure réseau) : la chaîne commence comme le JSON attendu mais ne se
+// referme pas — JSON.parse lève « Unexpected end of JSON input » / « Unterminated string » (cas
+// réel du 02/12/2026, gemini-lite). La relance/escalade existe DÉJÀ via ce throw : cette fonction
+// ne doit jamais déclencher une escalade en plus — elle sert à CLASSER l'échec de forme (journal,
+// éval) : une troncature est un budget dépassé, pas une hallucination à re-roler.
+export function looksTruncatedJson(raw?: string): boolean {
+	const s = (raw ?? '').trim()
+	if (!s.startsWith('{') && !s.startsWith('[')) return false
+	try { JSON.parse(s); return false } catch { /* structure ci-dessous */ }
+	let depth = 0, inStr = false, esc = false
+	for (const c of s) {
+		if (esc) { esc = false; continue }
+		if (c === '\\' && inStr) { esc = true; continue }
+		if (c === '"') { inStr = !inStr; continue }
+		if (!inStr && (c === '{' || c === '[')) depth++
+		if (!inStr && (c === '}' || c === ']')) depth--
+	}
+	return depth > 0 || inStr
+}
+
+// fr === en (source KHMER) : le champ « en » contient le français — non-traduction de l'anglais.
+// Échec réel du 02/12/2026 livré tel quel à l'utilisatrice (baseline, gemini-lite : « បងញ៉ាំបាយ
+// ហើយឬនៅ? » → en = fr = « Chéri, as-tu déjà mangé ? ») : aucun garde-fou ne le voyait.
+// Uniquement pour une source khmère, où fr et en sont forcément deux langues différentes ; pour
+// une source fr/en, un rendu identique reste légitime pour un nom pur (« Disneyland Paris »).
+// Seuil de longueur 8 : en dessous, les micro-rendus identiques (« OK ») ne disent rien.
+export function frEnIdentical(sourceText: string, fr?: string, en?: string): boolean {
+	if (!sourceText || !KH_BLOCK.test(sourceText)) return false
+	const a = (fr ?? '').trim(), b = (en ?? '').trim()
+	return a.length >= 8 && a === b
+}
+
+// Raisons d'escalade — source unique partagée par la prod (vertex.ts), l'éval (eval-baseline.mjs)
+// et le journal (translation-issues). json_truncated n'y figure PAS : une troncature lève déjà au
+// JSON.parse (relance/escalade existantes) et looksTruncatedJson ne sert qu'à la classer.
+export type TranslationIssueReason =
+	| 'foreign_script' | 'glued_latin' | 'khmer_ratio' | 'too_short' | 'repetition'
+	| 'fr_en_identical' | 'glossary_miss' | 'number_drift' | 'tenderness_added' | 'pronoun_swapped'
+
+// Chaîne de décision unique « sortie khmère suspecte ? » (null = rien de suspect) — les contrôles
+// structurels les plus durs (corruption certaine) d'abord, les heuristiques de sens ensuite.
+// Partagée par les 2 sites prod (translateWithEscalation, geminiSuggest) et l'éval : avant, chaque
+// site recopiait la chaîne — deux copies qui divergent silencieusement à chaque garde-fou ajouté.
+export function suspectKhmerIssue(
+	sourceText: string, t: { kh: string; fr: string; en: string }, isChet: boolean | null
+): TranslationIssueReason | null {
+	return containsForeignScript(t.kh) ? 'foreign_script'
+		: containsGluedLatin(t.kh) ? 'glued_latin'
+		: khmerRatioTooLow(t.kh) ? 'khmer_ratio'
+		: khmerTooShort(sourceText, t.kh) ? 'too_short'
+		: khmerRepetition(t.kh) ? 'repetition'
+		: frEnIdentical(sourceText, t.fr, t.en) ? 'fr_en_identical'
+		: !glossaryEchoed(sourceText, t, isChet) ? 'glossary_miss'
+		: !numbersPreserved(sourceText, t.kh) ? 'number_drift'
+		: tendernessAdded(sourceText, t) ? 'tenderness_added'
+		: pronounSwapped(sourceText, t.kh, isChet) ? 'pronoun_swapped'
+		: null
+}
+
 // Retire les gloses de romanisation latine insérées à tort dans le khmer (ex "កែ (kê)" → "កែ").
 // Ne matche que des parenthèses ne contenant QUE du latin/ponctuation (jamais du khmer).
 export function cleanKhmer(kh?: string): string {
