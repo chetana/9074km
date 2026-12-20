@@ -29,8 +29,8 @@
 		],
 		"extra": {
 			"apiUrl": "https://lys.chetana.fr",
-			"logtoEndpoint": "",
-			"logtoAppId": "",
+			"logtoEndpoint": "https://auth.chetana.fr",
+			"logtoAppId": "e4d1fb5572b954c7743c",
 			"redirectUri": "lyssave://callback"
 		}
 	}
