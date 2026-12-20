@@ -1,6 +1,6 @@
 // Vérification des jetons Logto natifs pour l'app Android : Authorization: Bearer <id_token>.
-// Uniquement côté serveur. L'ID token (ou tout JWT Logto RS256) est vérifié contre le JWKS du tenant :
-// signature RS256, issuer, audience (app IDs autorisés), expiration et claims utilisateur.
+// Uniquement côté serveur. L'ID token (JWT Logto RS256 ou ECDSA ES256/ES384, selon le JWKS du tenant)
+// est vérifié signature, issuer, audience (app IDs autorisés), expiration et claims utilisateur.
 // Aucun paquet JWT ajouté : WebCrypto (Node 22) suffit et évite une dépendance serveur.
 
 export interface LogtoJwtClaims {
@@ -22,11 +22,23 @@ export interface VerifyOptions {
 	fetchImpl?: typeof fetch
 }
 
-type Jwk = { kty?: string; kid?: string; n?: string; e?: string; alg?: string; use?: string }
+type Jwk = {
+	kty?: string
+	kid?: string
+	n?: string
+	e?: string
+	crv?: string
+	x?: string
+	y?: string
+	alg?: string
+	use?: string
+}
 type JwksResponse = { keys?: unknown }
 
 const JWKS_TTL_MS = 60 * 60 * 1000
 const CLOCK_SKEW_S = 30
+// Logto self-hosted (auth.chetana.fr) publie une clé EC P-384 / ES384 ; le cloud peut signer RS256 ou ES256.
+const SUPPORTED_ALGS = new Set(['RS256', 'ES256', 'ES384'])
 
 let jwksCache: { uri: string; keys: Jwk[]; fetchedAt: number } | null = null
 
@@ -74,16 +86,30 @@ async function fetchJwks(uri: string, fetchImpl: typeof fetch, now: number, forc
 	if (!res.ok) throw new Error(`jwks http ${res.status}`)
 	const body = (await res.json()) as JwksResponse
 	const keys = Array.isArray(body?.keys)
-		? body.keys.filter((k): k is Jwk => isRecord(k) && typeof k.n === 'string' && typeof k.e === 'string')
+		? body.keys.filter((k): k is Jwk => {
+				if (!isRecord(k)) return false
+				const rsa = typeof k.n === 'string' && typeof k.e === 'string'
+				const ec = typeof k.crv === 'string' && typeof k.x === 'string' && typeof k.y === 'string'
+				return k.kty === 'RSA' ? rsa : k.kty === 'EC' ? ec : false
+			})
 		: []
 	if (!keys.length) throw new Error('jwks empty')
 	jwksCache = { uri, keys, fetchedAt: now }
 	return keys
 }
 
-function selectKey(keys: Jwk[], kid: string | undefined): Jwk | undefined {
-	if (kid) return keys.find((k) => k.kid === kid)
-	return keys.length === 1 ? keys[0] : undefined
+function keySupportsAlg(jwk: Jwk, alg: string): boolean {
+	if (jwk.alg && jwk.alg !== alg) return false
+	if (alg === 'RS256') return jwk.kty === 'RSA' && typeof jwk.n === 'string' && typeof jwk.e === 'string'
+	if (alg === 'ES256') return jwk.kty === 'EC' && jwk.crv === 'P-256' && typeof jwk.x === 'string' && typeof jwk.y === 'string'
+	if (alg === 'ES384') return jwk.kty === 'EC' && jwk.crv === 'P-384' && typeof jwk.x === 'string' && typeof jwk.y === 'string'
+	return false
+}
+
+function selectKey(keys: Jwk[], kid: string | undefined, alg: string): Jwk | undefined {
+	const compatible = keys.filter((k) => keySupportsAlg(k, alg))
+	if (kid) return compatible.find((k) => k.kid === kid)
+	return compatible.length === 1 ? compatible[0] : undefined
 }
 
 function claimsOf(payload: Record<string, unknown>, nowMs: number, appIds: string[], issuer: string): VerifyResult {
@@ -119,7 +145,7 @@ function claimsOf(payload: Record<string, unknown>, nowMs: number, appIds: strin
 }
 
 /**
- * Vérifie un JWT Logto (ID token d'une app native Logto, RS256) et retourne ses claims utilisateur.
+ * Vérifie un JWT Logto (ID token d'une app native Logto, RS256/ES256/ES384) et retourne ses claims utilisateur.
  * Échoue toujours proprement (`{ok:false}`), ne lève jamais pour un jeton invalide.
  */
 export async function verifyLogtoBearerToken(token: string, opts: VerifyOptions): Promise<VerifyResult> {
@@ -143,7 +169,8 @@ export async function verifyLogtoBearerToken(token: string, opts: VerifyOptions)
 			return { ok: false, reason: 'malformed' }
 		}
 		if (!isRecord(header) || !isRecord(payload)) return { ok: false, reason: 'malformed' }
-		if (header.alg !== 'RS256') return { ok: false, reason: 'alg' }
+		const alg = typeof header.alg === 'string' ? header.alg : ''
+		if (!SUPPORTED_ALGS.has(alg)) return { ok: false, reason: 'alg' }
 		if (header.kid !== undefined && typeof header.kid !== 'string') return { ok: false, reason: 'kid' }
 
 		const now = opts.now ?? Date.now()
@@ -154,26 +181,40 @@ export async function verifyLogtoBearerToken(token: string, opts: VerifyOptions)
 		const uri = `${base}/oidc/jwks`
 		const hadCache = Boolean(jwksCache && jwksCache.uri === uri)
 		let keys = await fetchJwks(uri, fetchImpl, now, false)
-		let jwk = selectKey(keys, header.kid as string | undefined)
+		let jwk = selectKey(keys, header.kid as string | undefined, alg)
 		if (!jwk && hadCache) {
 			// Rotation possible d'une clé absente du cache : un seul refresh forcé.
 			keys = await fetchJwks(uri, fetchImpl, now, true)
-			jwk = selectKey(keys, header.kid as string | undefined)
+			jwk = selectKey(keys, header.kid as string | undefined, alg)
 		}
-		if (!jwk || jwk.kty !== 'RSA' || !jwk.n || !jwk.e) return { ok: false, reason: 'kid' }
+		if (!jwk) return { ok: false, reason: 'kid' }
 
 		const subtle = globalThis.crypto?.subtle
 		if (!subtle) return { ok: false, reason: 'subtle-unavailable' }
-		const key = await subtle.importKey(
-			'jwk',
-			{ kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
-			{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-			false,
-			['verify']
-		)
 		const signature = decodeBytes(signatureB64)
 		const signingInput = new TextEncoder().encode(`${headerB64}.${payloadB64}`)
-		const valid = await subtle.verify('RSASSA-PKCS1-v1_5', key, signature as BufferSource, signingInput)
+		let valid: boolean
+		if (alg === 'RS256') {
+			const key = await subtle.importKey(
+				'jwk',
+				{ kty: 'RSA', n: jwk.n!, e: jwk.e!, alg: 'RS256', ext: true },
+				{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+				false,
+				['verify']
+			)
+			valid = await subtle.verify('RSASSA-PKCS1-v1_5', key, signature as BufferSource, signingInput)
+		} else {
+			const namedCurve = alg === 'ES384' ? 'P-384' : 'P-256'
+			const hash = alg === 'ES384' ? 'SHA-384' : 'SHA-256'
+			const key = await subtle.importKey(
+				'jwk',
+				{ kty: 'EC', crv: jwk.crv!, x: jwk.x!, y: jwk.y!, alg, ext: true },
+				{ name: 'ECDSA', namedCurve },
+				false,
+				['verify']
+			)
+			valid = await subtle.verify({ name: 'ECDSA', hash }, key, signature as BufferSource, signingInput)
+		}
 		if (!valid) return { ok: false, reason: 'signature' }
 
 		return claims

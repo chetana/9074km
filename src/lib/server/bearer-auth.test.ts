@@ -17,6 +17,12 @@ function makeKey(kid: string) {
 	return { kid, privateKey, jwk: { ...jwk, kid, alg: 'RS256', use: 'sig' } }
 }
 
+function makeEcKey(kid: string) {
+	const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-384' })
+	const jwk = publicKey.export({ format: 'jwk' }) as { kty: string; crv: string; x: string; y: string }
+	return { kid, privateKey, jwk: { ...jwk, kid, alg: 'ES384', use: 'sig' } }
+}
+
 const b64url = (v: string | Buffer) => Buffer.from(v).toString('base64url')
 
 function makeToken(
@@ -40,6 +46,30 @@ function makeToken(
 		})
 	)
 	const sig = sign('RSA-SHA256', Buffer.from(`${h}.${p}`), signingKey)
+	return `${h}.${p}.${b64url(sig)}`
+}
+
+// Jeton ES384 (format réel du Logto self-hosted auth.chetana.fr : clé EC P-384, signature JWS r||s).
+function makeEcToken(
+	key: ReturnType<typeof makeEcKey>,
+	payload: Record<string, unknown> = {},
+	header: Record<string, unknown> = {},
+	signingKey = key.privateKey
+): string {
+	const h = b64url(JSON.stringify({ alg: 'ES384', typ: 'JWT', kid: key.kid, ...header }))
+	const p = b64url(
+		JSON.stringify({
+			iss: `${ENDPOINT}/oidc`,
+			aud: APP_ID,
+			sub: 'user-1',
+			email: 'chetana.yin@gmail.com',
+			name: 'Chet',
+			iat: Math.floor(NOW / 1000) - 10,
+			exp: Math.floor(NOW / 1000) + 3600,
+			...payload,
+		})
+	)
+	const sig = sign('sha384', Buffer.from(`${h}.${p}`), { key: signingKey, dsaEncoding: 'ieee-p1363' })
 	return `${h}.${p}.${b64url(sig)}`
 }
 
@@ -91,6 +121,41 @@ describe('verifyLogtoBearerToken (RS256 + JWKS)', () => {
 				picture: 'https://x/p.png',
 			}),
 		})
+	})
+
+	it('accepte un ID token ES384 signé par une clé EC P-384 du JWKS (Logto self-hosted)', async () => {
+		const ec = makeEcKey('ec-kid-1')
+		const res = await verifyLogtoBearerToken(makeEcToken(ec), {
+			endpoint: ENDPOINT,
+			appIds: [APP_ID],
+			now: NOW,
+			fetchImpl: fetchJwks([{ ...ec.jwk, use: 'sig' }]),
+		})
+		expect(res).toEqual({
+			ok: true,
+			claims: expect.objectContaining({ sub: 'user-1', email: 'chetana.yin@gmail.com' }),
+		})
+	})
+
+	it('refuse une signature ES384 falsifiée ou une clé EC sans rapport', async () => {
+		const ec = makeEcKey('ec-kid-1')
+		const other = makeEcKey('ec-kid-1')
+		const res1 = await verifyLogtoBearerToken(makeEcToken(ec, {}, {}, other.privateKey), {
+			endpoint: ENDPOINT,
+			appIds: [APP_ID],
+			now: NOW,
+			fetchImpl: fetchJwks([ec.jwk]),
+		})
+		expect(res1).toEqual({ ok: false, reason: 'signature' })
+		// Jeton ES384 annoncé avec une clé RSA dans le JWKS : aucune clé compatible → kid
+		clearBearerJwksCache()
+		const res2 = await verifyLogtoBearerToken(makeEcToken(ec), {
+			endpoint: ENDPOINT,
+			appIds: [APP_ID],
+			now: NOW,
+			fetchImpl: fetchJwks([key.jwk]),
+		})
+		expect(res2).toEqual({ ok: false, reason: 'kid' })
 	})
 
 	it('accepte un endpoint fourni avec /oidc et un aud en tableau', async () => {
