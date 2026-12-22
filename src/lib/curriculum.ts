@@ -1,5 +1,5 @@
 // Squelette curriculum CEFR français A1 → B1 pour Lys (khmère apprenant le français).
-// Structure FIXE (paliers/unités/objectifs) — les exercices sont générés dynamiquement par Gemini.
+// Structure FIXE (paliers/unités/objectifs) — les exercices sont générés dynamiquement par GLM.
 // 24 unités, 8 par palier. L'ordre = la progression : une unité débloque la suivante.
 
 export type CefrLevel = 'A1' | 'A2' | 'B1'
@@ -11,11 +11,11 @@ export interface Unit {
 	icon: string               // emoji affiché sur le nœud
 	title_fr: string
 	title_kh: string
-	grammar: string            // focus grammatical (sert de prompt à Gemini)
-	theme: string              // champ lexical (sert de prompt à Gemini)
+	grammar: string            // focus grammatical (sert de prompt à GLM)
+	theme: string              // champ lexical (sert de prompt à GLM)
 	canDo_fr: string           // "can-do statement" CEFR — objectif concret
 	canDo_kh: string
-	seedVocab: string[]        // mots-graines FR que Gemini étendra en exercices
+	seedVocab: string[]        // mots-graines FR que GLM étendra en exercices
 }
 
 export interface LevelMeta {

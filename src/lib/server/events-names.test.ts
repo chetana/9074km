@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const translateMock = vi.fn()
-vi.mock('./vertex', () => ({ geminiTranslateAll: (...a: unknown[]) => translateMock(...a) }))
+vi.mock('./ai', () => ({ translateAll: (...a: unknown[]) => translateMock(...a) }))
 const applyMock = vi.fn()
 vi.mock('./events-store', () => ({ applyTranslations: (...a: unknown[]) => applyMock(...a) }))
 const batchMock = vi.fn()

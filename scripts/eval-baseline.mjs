@@ -2,11 +2,9 @@
 /**
  * Éval de BASELINE des traductions du couple — rejouable en une commande, rapport JSON + MD.
  * Répond à la question « est-ce que la qualité/coste/latence a dérivé depuis la dernière semaine ? »
- * avec les DEUX moteurs de la chaîne de prod : GLM-5.3-flash (moteur principal, via OpenCode Go —
- * CLINE_API_KEY absent localement) et gemini-2.5-flash-lite (fallback Vertex, celui du path fort
- * historique et de la génération de leçons).
+ * avec le moteur de prod : GLM-5.3-flash (ClinePass / OpenCode Go). Plus aucun Gemini/Vertex.
  *
- * Mêmes garanties que eval-translate.mjs / bench-gemini-models.mjs :
+ * Mêmes garanties que eval-translate.mjs :
  *  - le prompt système est IMPORTÉ de src/lib/server/khmer-guards.ts (jamais une copie),
  *  - les cas viennent de scripts/translate-cases.mjs (régression + protocole pronoms),
  *  - la validation est celle de la prod : pickTranslation (forme) + la chaîne d'escalade
@@ -21,12 +19,11 @@
  *   node --experimental-strip-types scripts/eval-baseline.mjs --out evals      # dossier des rapports
  *
  * Sortie : <out>/baseline-<date>.json (détail complet) + <out>/baseline-<date>.md (compact).
- * Lecture seule S3/DB — coûte de vrais appels (GLM : abonnement Go ; Gemini : ~2-3 ¢ pour
- * 59 cas × 2 modèles). Jamais en CI. Exit 1 si au moins un échec (cas ou technique).
+ * Lecture seule S3/DB — coûte de vrais appels GLM (abonnement, coût marginal 0). Jamais en CI.
+ * Exit 1 si au moins un échec (cas ou technique).
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { execSync } from 'child_process'
-import { createSign } from 'crypto'
 import { pathToFileURL } from 'node:url'
 import {
 	buildTranslateSystem, buildTranslateUser, cleanKhmer, GLM_ADAPT, detectIsChet, translateBudget, pickTranslation,
@@ -91,65 +88,6 @@ export async function callGlm(system, user) {
 	}
 }
 
-// ── gemini-2.5-flash-lite via Vertex — fallback historique, mêmes paramètres que la prod
-//    (température 0.2, thinkingBudget 0, budget = translateBudget(text, 4)) ──
-const PROJECT = ENV.VERTEX_PROJECT_ID ?? 'cykt-399216'
-const LOCATION = ENV.VERTEX_LOCATION ?? 'us-central1'
-function parseServiceAccountJson(raw) {
-	let fixed = '', inString = false, i = 0
-	while (i < raw.length) {
-		if (inString && raw[i] === '\\') { fixed += raw[i++]; if (i < raw.length) fixed += raw[i++]; continue }
-		if (!inString && raw[i] === '\\' && raw[i + 1] === 'n') { i += 2; continue }
-		if (inString && raw[i] === '"') inString = !inString
-		fixed += raw[i++]
-	}
-	const c = JSON.parse(fixed)
-	c.private_key = c.private_key.replace(/\\n/g, '\n').trim() + '\n'
-	c.client_email = c.client_email.trim()
-	// Le PEM sort parfois tout sur une ligne (échappement .env) → OpenSSL/Node 22 refuse le signe.
-	// On reconstruit le corps en lignes de 64 caractères (format PEM standard), idempotent.
-	const body = c.private_key.replace(/-----(?:BEGIN|END) PRIVATE KEY-----/g, '').replace(/\s+/g, '')
-	c.private_key = `-----BEGIN PRIVATE KEY-----\n${body.replace(/(.{64})/g, '$1\n')}\n-----END PRIVATE KEY-----\n`
-	return c
-}
-export async function getAccessToken() {
-	const c = parseServiceAccountJson(ENV.GCS_SERVICE_ACCOUNT_JSON)
-	const now = Math.floor(Date.now() / 1000)
-	const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
-	const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: c.client_email, scope: 'https://www.googleapis.com/auth/cloud-platform', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })}`
-	const sig = createSign('RSA-SHA256').update(unsigned).sign(c.private_key, 'base64url')
-	const r = await fetch('https://oauth2.googleapis.com/token', {
-		method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-		body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${sig}` }),
-	})
-	return (await r.json()).access_token
-}
-export async function callGemini(token, model, system, user, budget) {
-	const t0 = Date.now()
-	const url = `https://${LOCATION}-aiplatform.googleapis.com/v1/projects/${PROJECT}/locations/${LOCATION}/publishers/google/models/${model}:generateContent`
-	for (let attempt = 0; attempt < 3; attempt++) {
-		const r = await fetch(url, {
-			method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				systemInstruction: { parts: [{ text: system }] },
-				contents: [{ role: 'user', parts: [{ text: user }] }],
-				generationConfig: { temperature: 0.2, maxOutputTokens: budget, thinkingConfig: { thinkingBudget: 0 } },
-			}),
-		}).catch(e => ({ ok: false, status: 0, json: async () => ({ error: { message: String(e) } }) }))
-		const d = await r.json().catch(() => ({}))
-		if (r.status === 429 && attempt < 2) { await new Promise(res => setTimeout(res, 4000 * (attempt + 1))); continue }
-		if (!r.ok) return { err: `${r.status} ${(d?.error?.message ?? '').slice(0, 120)}`, ms: Date.now() - t0 }
-		const cand = d?.candidates?.[0]
-		if (cand?.finishReason === 'MAX_TOKENS' && budget < 8192) { budget = Math.min(8192, budget * 2); continue }
-		const raw = (cand?.content?.parts?.[0]?.text ?? '').replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
-		const u = d?.usageMetadata ?? {}
-		// Caching implicite (doc Vertex) : cachedContentTokenCount = tokens d'entrée servis depuis
-		// le cache (remise 90 % sur les 2.5). L'appel 1 peupfle le cache, les suivants le servent.
-		return { raw, finish: cand?.finishReason, ms: Date.now() - t0, tin: u.promptTokenCount ?? 0, tout: u.candidatesTokenCount ?? 0, tcached: u.cachedContentTokenCount ?? 0 }
-	}
-	return { err: '429 persistant', ms: Date.now() - t0 }
-}
-
 // ── validation : exactement la chaîne de décision de prod ──
 // Exporté pour eval-batch.mjs : la comparaison batch ↔ baseline doit utiliser la MÊME chaîne.
 export function score(caseDef, res) {
@@ -173,12 +111,10 @@ export function score(caseDef, res) {
 	return { t, suspect, termsMiss, flags, caseOk, escalade: !!suspect || termsMiss, guardsOk: !suspect && !termsMiss }
 }
 
-// ── $ / million de tokens (entrée, sortie) — gemini-2.5-flash-lite, grille Vertex. GLM :
-//    abonnement OpenCode Go/ClinePass, coût marginal 0. Prix Gemini valable jusqu'au 31/12/2026,
-//    ×2 au 01/01/2027 (mail Google du 12/09/2026) — la dérive à surveiller. ──
-const PRICES = { 'gemini-2.5-flash-lite': [0.10, 0.40] }
+// GLM : abonnement ClinePass/OpenCode Go, coût marginal 0.
+const PRICES = {}
 
-async function evalModel(model, provider, token, cases, runs) {
+async function evalModel(model, provider, cases, runs) {
 	const rows = []
 	let keyDead = false // 401 api_key_expired : inutile de brûler un appel par cas
 	for (const c of cases) {
@@ -186,7 +122,7 @@ async function evalModel(model, provider, token, cases, runs) {
 		const user = buildTranslateUser(c.text, c.context)
 		for (let run = 1; run <= runs; run++) {
 			if (keyDead) { rows.push({ model, case: c.name, author: c.author, run, ms: 0, tin: 0, tout: 0, error: 'api_key_expired (clé OpenCode Go expirée — appel non envoyé)', caseOk: false, escalade: true, guardsOk: false }); continue }
-			const res = provider === 'glm' ? await callGlm(system, user) : await callGemini(token, model, system, user, translateBudget(c.text, 4))
+			const res = await callGlm(system, user)
 			const row = { model, case: c.name, author: c.author, run, ms: res.ms ?? 0, tin: res.tin ?? 0, tout: res.tout ?? 0, tcached: res.tcached ?? 0 }
 			if (/api_key_expired/.test(res.err ?? '')) keyDead = true
 			if (res.err) { rows.push({ ...row, error: res.err, caseOk: false, escalade: true, guardsOk: false }); continue }
@@ -212,13 +148,11 @@ const outDir = opt('--out', 'evals')
 const cases = limit > 0 ? CASES.slice(0, limit) : CASES
 
 const MODELS = [
-	{ model: 'glm-5.3-flash', provider: 'glm', label: 'GLM-5.3-flash (OpenCode Go — moteur principal)' },
-	{ model: 'gemini-2.5-flash-lite', provider: 'vertex', label: 'gemini-2.5-flash-lite (Vertex — fallback)' },
+	{ model: 'glm-5.3-flash', provider: 'glm', label: 'GLM-5.3-flash (ClinePass/OpenCode Go — moteur unique)' },
 ]
 
 console.log(`${MODELS.length} modèles × ${cases.length} cas × ${runs} essai(s) = ${MODELS.length * cases.length * runs} appels LLM réels\n`)
-const token = MODELS.some(m => m.provider === 'vertex') ? await getAccessToken() : undefined
-const all = (await Promise.all(MODELS.map(m => evalModel(m.model, m.provider, token, cases, runs)))).flat()
+const all = (await Promise.all(MODELS.map(m => evalModel(m.model, m.provider, cases, runs)))).flat()
 
 const commit = (() => { try { return execSync('git rev-parse --short HEAD', { cwd: new URL('..', import.meta.url) }).toString().trim() } catch { return '?' } })()
 const date = new Date().toISOString().slice(0, 10)
@@ -260,9 +194,8 @@ const lines = [
 	'',
 	`- Commit : \`${commit}\` · ${cases.length} cas (${REGRESSION_CASES.length} régression + ${PRONOUN_CASES.length} pronoms) × ${runs} essai(s) × ${MODELS.length} modèles`,
 	'- Prompt importé de `khmer-guards.ts` (prompt prod réel) · cas de `scripts/translate-cases.mjs`',
-	'- « Escalades » = sorties que la prod aurait renvoyées à Gemini (la chaîne suspectKhmerIssue de `translateWithEscalation` + termsEchoed)',
-	'- « Cache hit » = usage.cachedContentTokenCount / promptTokenCount (Gemini, remise 90 %) ou usage.prompt_tokens_details.cached_tokens (GLM, transparent) — implicit caching actif par défaut, plancher 2 048 tokens',
-	'- Prix Vertex gemini-2.5-flash-lite ×2 au 01/01/2027 — à rejouer avant cette date pour mesurer la dérive',
+	'- « Escalades » = sorties rejetées par les garde-fous (chaîne suspectKhmerIssue + termsEchoed)',
+	'- « Cache hit » = usage.prompt_tokens_details.cached_tokens (GLM, transparent)',
 	'',
 	'| modèle | cas OK | prod OK (sans escalade) | escalades | régression | pronoms | erreurs | latence p50/p95 | tok in/out | cache hit | $ / 1000 msg |',
 	'|---|---|---|---|---|---|---|---|---|---|---|',

@@ -434,10 +434,10 @@ describe('frEnIdentical — "en" contenant le français (non-traduction, échec 
 	})
 })
 
-describe('suspectKhmerIssue — chaîne de décision unique (prod vertex.ts + éval)', () => {
+describe('suspectKhmerIssue — chaîne de décision unique (prod ai.ts + éval)', () => {
 	// Ordre : corruption certaine (script/latin collé) → heuristiques structurelles renforcées
 	// (02/12/2026) → heuristiques de sens (glossaire, nombres, tendresse, pronoms).
-	it('échec réel du 02/12 (gemini-lite) : fr==en pour une source khmère → fr_en_identical', () => {
+	it('échec réel du 02/12 : fr==en pour une source khmère → fr_en_identical', () => {
 		expect(suspectKhmerIssue('បងញ៉ាំបាយហើយឬនៅ?', {
 			kh: 'បងញ៉ាំបាយហើយឬនៅ?', fr: 'Chéri, as-tu déjà mangé ?', en: 'Chéri, as-tu déjà mangé ?',
 		}, false)).toBe('fr_en_identical')
@@ -512,7 +512,7 @@ describe('buildBatchTranslateSystem / buildBatchTranslateUser (batch)', () => {
 	})
 })
 
-describe('caching du prompt système (chantier item 61 — cache implicite Gemini)', () => {
+describe('caching du prompt système (chantier item 61)', () => {
 	// Caching implicite Gemini 2.5 : actif par défaut, remise 90 % sur les tokens cachés, plancher
 	// 2 048 tokens, hit = préfixe byte-identique d'un appel à l'autre (doc Vertex "context-cache-overview").
 	// Le system est le seul préfixe cacheable (systemInstruction envoyé séparément du user dans

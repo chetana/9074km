@@ -1,14 +1,19 @@
-import { error, json } from '@sveltejs/kit'
+import { json } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { requireAuth } from '$lib/server/auth'
-import { geminiTranscribeAndTranslate } from '$lib/server/vertex'
 
-export const POST: RequestHandler = async (event) => {
-  const { request } = event
-  const user = await requireAuth(event)
-  const body = await request.json() as { audio: string; mimeType: string; previousMessage?: string }
-  if (!body?.audio || !body?.mimeType) throw error(400, 'audio and mimeType are required')
-
-  const result = await geminiTranscribeAndTranslate(body.audio, body.mimeType, user.name.split(' ')[0], body.previousMessage)
-  return json(result)
+// La dictée utilise la reconnaissance vocale du navigateur (SpeechRecognition / km-KH, fr-FR),
+// puis le texte passe par le flux texte/GLM existant. Plus aucun audio envoyé au serveur ni à un
+// tiers : le endpoint reste en 410 Gone avec un corps explicite pour les anciennes PWA en cache
+// (même politique que /api/chat/speak).
+function gone() {
+	return json(
+		{
+			error: 'gone',
+			message: 'Transcription serveur désactivée : la dictée utilise la reconnaissance vocale de l\'appareil.',
+		},
+		{ status: 410 }
+	)
 }
+
+export const POST: RequestHandler = async () => gone()
+export const GET: RequestHandler = async () => gone()

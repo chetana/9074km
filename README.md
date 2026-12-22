@@ -13,8 +13,8 @@ PWA SvelteKit pour **Chet** (Paris 🇫🇷) et **Lys** (Phnom Penh 🇰🇭).
 - **Backend intégré** : `src/routes/api/` (chat, coffre, og-image — plus de dépendance externe)
 - **Stockage** : Google Cloud Storage bucket `chet-lys-coffre`
 - **Auth** : Google Identity Services (GIS) — JWT Bearer token
-- **AI** : Vertex AI Gemini (`gemini-3-flash-preview` → fallback `gemini-2.5-flash`)
-- **VAD** : Silero v5 via `@ricky0123/vad-web` + ONNX Runtime Web
+- **AI** : GLM-5.3-flash (ClinePass / OpenCode Go), zéro appel Gemini/Vertex/GCP
+- **Dictée** : Web Speech API `SpeechRecognition` côté navigateur (fr-FR / km-KH)
 
 ---
 
@@ -35,13 +35,13 @@ PWA SvelteKit pour **Chet** (Paris 🇫🇷) et **Lys** (Phnom Penh 🇰🇭).
 
 ### 💬 Chat temps réel
 - Messages texte, images 📷, vocaux 🎤 — stockés dans GCS `chat/YYYY/MM/DD.json`
-- Traduction automatique Gemini : chaque message a `fr`, `en`, `kh`
+- Traduction automatique GLM : chaque message a `fr`, `en`, `kh`
 - Navigation historique (← →) pour consulter les jours passés
 - Polling toutes les 8s (uniquement pour aujourd'hui)
 - Heure affichée sous chaque bulle : 🇫🇷 Paris · 🇰🇭 Phnom Penh
 - Badge 🎤 sur les messages vocaux
 
-#### Suggestion / correction Gemini
+#### Suggestion / correction GLM
 - Debounce 1s pendant la frappe → suggestion de correction + 3 traductions
 - Question de confirmation dans la langue native (FR pour Chet, KH pour Lys)
 - Mini leçon 📖 expliquant la règle grammaticale corrigée (FR/KH selon auteur)
@@ -56,10 +56,10 @@ PWA SvelteKit pour **Chet** (Paris 🇫🇷) et **Lys** (Phnom Penh 🇰🇭).
 - TTS via Web Speech API (`SpeechSynthesisUtterance`) — zéro appel réseau
 - Labels bilingues FR/KH selon l'utilisateur connecté
 
-#### VAD (Voice Activity Detection)
-- Détection automatique de la voix avec Silero v5 + ONNX Runtime Web
-- Filtre segments < 0.8s (évite les bruits parasites)
-- WAV 16kHz → base64 → POST `/api/chat/transcribe` → Gemini → texte + 3 traductions
+#### Dictée vocale (SpeechRecognition navigateur)
+- `SpeechRecognition` / `webkitSpeechRecognition` (fr-FR / km-KH), aucun audio envoyé au serveur
+- Texte reconnu → flux texte/GLM existant ; sans support navigateur → message clair et saisie texte
+- `/api/chat/transcribe` répond 410 Gone (anciennes PWA)
 
 ---
 

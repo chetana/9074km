@@ -1,9 +1,9 @@
 <script lang="ts">
 	import LangTag from '$lib/LangTag.svelte';
-	import type { GeminiSuggestion } from '$lib/api';
+	import type { TranslationSuggestion } from '$lib/api';
 
 	interface Props {
-		suggestion: GeminiSuggestion | null;
+		suggestion: TranslationSuggestion | null;
 		loading: boolean;
 		thinkingText: string;
 		yesLabel: string;

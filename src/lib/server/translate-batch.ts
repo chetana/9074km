@@ -3,7 +3,7 @@
 // (healPendingNames) qui partaient en N appels GLM à chaque liste du coffre.
 //
 // Contrat : ne lève JAMAIS — un item non traduisible ressort null et l'appelant décide du repli
-// individuel (geminiTranslateAll). Les garde-fous khmer (khmer-guards.ts) s'appliquent item par
+// individuel (translateAll). Les garde-fous khmer (khmer-guards.ts) s'appliquent item par
 // item : script étranger ou latin collé → item null (jamais envoyé tel quel à l'utilisateur).
 // La relance est GLOBALE au sous-lot : une sortie JSON mal formée (schéma, index manquant) est
 // re-demander telle quelle, au plus BATCH_RETRIES relances.
@@ -23,7 +23,7 @@ export type BatchItem = BatchTranslations | null
 // regrouper les textes amortit surtout son coût et le nombre de requêtes.
 export const BATCH_MAX_ITEMS = 8
 export const BATCH_MAX_CHARS = 2400
-// 1 appel initial + 2 relances sur sortie inexploitable (même politique que chatGo/geminiRequest).
+// 1 appel initial + 2 relances sur sortie inexploitable (même politique que chatGo).
 export const BATCH_RETRIES = 2
 
 /** Découpe en sous-lots respectant les deux plafonds. Un texte plus long que maxChars part seul
@@ -89,7 +89,7 @@ async function translateGroup(texts: string[]): Promise<BatchItem[]> {
 // (item 61, chantier 4) s'appliquent aussi : ratio khmer, sortie trop courte, répétitions en
 // boucle, fr==en pour une source khmère. Restent HORS batch les heuristiques de sens liées à
 // l'auteur (glossaire pronom, tendresse) : un nom d'évènement n'a pas d'auteur connu.
-// Item null = l'appelant décide du repli individuel (geminiTranslateAll) — jamais d'envoi tel quel.
+// Item null = l'appelant décide du repli individuel (translateAll) — jamais d'envoi tel quel.
 function guardItem(t: BatchTranslations, src: string): BatchItem {
 	const kh = cleanKhmer(t.kh)
 	if (containsForeignScript(kh)) return null

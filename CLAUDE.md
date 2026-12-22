@@ -21,10 +21,13 @@ Application de couple : Chet (Paris 🇫🇷) + Lys (Phnom Penh 🇰🇭) — 9 
   depuis Google Cloud Storage mais c'est bien du S3 (`@aws-sdk/client-s3`) maintenant.
 - **Auth** : Logto (`src/lib/auth.ts`, `hooks.server.ts`) + fallback "direct sign-in" Google si pas
   de session (redirect silencieux, sauf liens de partage coffre publics et `/fiancailles`).
-- **IA (traductions + leçons)** : `src/lib/server/vertex.ts` + `src/lib/server/glm.ts`.
-  **Moteur principal : GLM-5.3-flash** via l'abonnement **ClinePass** (pas cher ; OpenCode Go désactivé le 07/10/2026), **fallback Gemini**
-  (Vertex AI) sur échec technique OU sortie khmère suspecte (script étranger, latin corrompu collé,
-  forme JSON invalide). Voir "Traduction" plus bas — c'est la partie la plus retravaillée du repo.
+- **IA (traductions + leçons)** : `src/lib/server/ai.ts` + `src/lib/server/glm.ts`.
+  **Moteur UNIQUE : GLM-5.3-flash** via l'abonnement **ClinePass** (repli OpenCode Go si clé
+  présente ; secours interne `kimi-k3`). **Plus AUCUN Gemini/Vertex/GCP** depuis l'item 423 :
+  traduction, suggestions, leçons et correction passent toutes par GLM ; en cas d'échec après
+  relances → erreur propre journalisée (`translation-issues.ts`), jamais de bascule GCP. La
+  dictée vocale utilise `SpeechRecognition` du navigateur (aucun audio envoyé au serveur).
+  Voir "Traduction" plus bas — c'est la partie la plus retravaillée du repo.
 
 ## Garde-fous (réparés le 22/09/2026 — ne pas les recasser)
 
@@ -76,8 +79,9 @@ src/
       coffre-path.ts    — Validation pure des path/prefix S3 coffre (isValidCoffrePath/Prefix,
                           isValidCoverPrefix, isMediaFile, isImageFile) — bucket partagé avec
                           chat/apprendre/translation-issues, jamais de path/prefix libre
-      vertex.ts         — Traduction (translate/suggest/transcribe) + leçons/grading
-      glm.ts            — Adaptateur GLM-5.3-flash (ClinePass, repli OpenCode Go si clé présente), moteur principal pas cher
+      ai.ts             — Traduction (translate/suggest) + leçons/grading, GLM uniquement (zéro GCP)
+      glm.ts            — Adaptateur GLM-5.3-flash (ClinePass, repli OpenCode Go si clé présente), moteur unique
+      speech-recognition.ts — Dictée navigateur (Web Speech API), états/erreurs bilingues, testable sans réseau
       khmer-guards.ts   — Fonctions pures de traduction (validation, anti-corruption, prompts)
       translation-issues.ts — journal S3 des incidents de traduction détectés automatiquement
       rate-limit.ts     — Décision pure de rate-limit (fenêtre glissante), utilisée par hooks.server.ts
@@ -97,7 +101,7 @@ src/
                             boutons), ChatInput, SuggestionCard, ChatToast
     apprendre/              — Moteur d'apprentissage FLE (leçons générées, correction IA), pastel
     api/
-      chat/               — messages.ts, suggest.ts, transcribe.ts, lessons.ts
+      chat/               — messages.ts, suggest.ts, transcribe.ts (410 Gone, dictée navigateur), lessons.ts
       coffre/             — list.ts, cover.ts (photo de couverture année/mois), sign-upload.ts,
                             sign-download.ts, delete.ts, preview.ts, og-image.ts, note.ts,
                             meta.ts, reactions.ts
@@ -170,12 +174,12 @@ appelait un getter générique typé `unknown | null` dans `localCache.ts` — 2
 - **Messages** : S3 `chat/YYYY/MM/DD.json`
 - **Images** : S3 `YYYY/MM/DD/filename` (sync auto coffre)
 - **Traductions** : `fr`, `en`, `kh`, `lang` — voir section "Traduction" ci-dessous
-- **Audio** : VAD (Silero, `@ricky0123/vad-web` 0.0.30) → base64 WAV → POST
-  `/api/chat/transcribe` → GLM/Gemini. **Options réelles de `MicVAD.new()` dans cette version** :
-  `baseAssetPath` (préfixe combiné à des noms de fichiers fixes) + `model: 'v5'|'legacy'` — PAS
-  `workletURL`/`modelURL`/`additionalAudioConstraints`, qui n'existent pas dans le type
-  `RealTimeVADOptions` et étaient silencieusement ignorés (bug trouvé le 22/09 : le modèle
-  chargé était "legacy" par défaut, pas "v5" comme l'intention du code le suggérait).
+- **Audio / dictée** (item 423) : `SpeechRecognition` / `webkitSpeechRecognition` du navigateur
+  (`src/lib/speech-recognition.ts`), langue `fr-FR` pour Chet et `km-KH` pour Lys ; le texte
+  reconnu part dans le flux texte/GLM existant. Aucun audio n'est envoyé au serveur ; sans
+  SpeechRecognition → toast « Transcription indisponible sur cet appareil » et saisie texte.
+  `/api/chat/transcribe` répond 410 Gone (même politique que `/api/chat/speak`). L'ancien VAD
+  Silero (`@ricky0123/vad-web`) et la dépendance `@google-cloud/storage` sont retirés.
 - **Emoji picker** (`EmojiPanel.svelte`, refait le 24/09/2026) : bouton 😊 → panneau vertical
   (molette/doigt) de tous les emojis Unicode par catégorie (`src/lib/emoji-data.ts`, généré depuis
   `emoji-test.txt` officiel, sans variantes de teint, chargé par import dynamique), onglets lucide,
@@ -188,7 +192,7 @@ appelait un getter générique typé `unknown | null` dans `localCache.ts` — 2
   plan (pas de SSE permanent — retiré car ça maintenait un vCPU actif en continu à l'ère
   serverless ; sur chetbox le coût ne bouge plus si on veut un jour repasser en push temps réel).
 - **Navigation historique** : `viewOffset` ($state)
-- **TTS** : Gemini TTS (`geminiTts` dans `vertex.ts`)
+- **TTS** : Web Speech API côté appareil (`speechSynthesis`, `src/lib/tts.ts`), zéro appel serveur
 - **Détection auteur** : `isChet(name)` avec NFD normalization (gère "Chétana")
 - **XP/flashcards** : `swrXp` (SWR sur `/api/flashcards/progress`) — pour rafraîchir après une
   action côté flashcards, utiliser `swrXp.refresh()` (pas une fonction `loadChatXp` qui n'a jamais
@@ -223,15 +227,14 @@ premier plan** (réactivé le 22/09 — supprimé à tort à l'ère serverless p
 container éveillé, obsolète sur chetbox). Si le service worker a une nouvelle version en attente,
 `SKIP_WAITING` + `location.reload()`, garde-fou anti-boucle via `sessionStorage.updatedTo`.
 
-## Traduction (GLM + Gemini) — `src/lib/server/vertex.ts` + `glm.ts`
+## Traduction (GLM seul, zéro GCP — item 423) — `src/lib/server/ai.ts` + `glm.ts`
 
-Moteur principal **GLM-5.3-flash** (pas cher), fallback **Gemini** (`gemini-3.6-flash` puis
-`gemini-3.5-flash` ; escalade sur `3.5-flash` d'abord) sur échec technique ou sortie suspecte.
-TTS : `gemini-2.5-flash-tts` (GA). Leçons/grading : encore `gemini-2.5-flash-lite` (retiré le
-28/01/2027 — candidat `3.1-flash-lite`, à valider sur la génération de leçons, pas seulement la
-traduction). **Changer de modèle = passer d'abord `scripts/bench-gemini-models.mjs`** (même prompt,
-mêmes garde-fous que la prod, protocole pronoms avec contexte biaisant) — jamais la table de
-migration de Google telle quelle. Architecture (refaite le 22/09/2026 après plusieurs bugs réels —
+Moteur **unique : GLM-5.3-flash** (ClinePass / OpenCode Go), avec `kimi-k3` comme modèle de
+secours dans le même abonnement. Plus aucun Gemini/Vertex/GCP (ni traduction, ni suggestion, ni
+leçons/grading, ni transcription, ni TTS). Toute sortie suspecte déclenche une relance sur le
+modèle de secours GLM, puis une erreur propre journalisée si rien n'est exploitable. Pour changer
+de modèle, passer par `scripts/eval-translate.mjs` / `scripts/bench-cline-models.mjs` (même prompt,
+mêmes garde-fous que la prod). Architecture (refaite le 22/09/2026 après plusieurs bugs réels —
 voir historique git pour le détail) :
 
 - **System/user séparés** : `buildTranslateSystem(author)` / `buildTranslateUser(text, ctx)` (et
@@ -277,24 +280,21 @@ voir historique git pour le détail) :
 - **Éval** : `npm run eval:translate -- --runs 6 --only "<nom>"` répète/filtre les cas, et affiche
   le taux d'escalade vers Gemini que la prod aurait déclenché (`⤴`) — un garde-fou qui escalade des
   traductions correctes coûte cher, le vérifier avant tout nouveau garde-fou.
-- **Chaîne de moteurs (07/10/2026)** : GLM-5.3-flash (**ClinePass**, `CLINE_ENABLED=1` + `CLINE_API_KEY`) →
-  **kimi-k3** (aussi via ClinePass, `GO_FALLBACK_MODEL=0` pour le couper) → Gemini fort. Le secours s'applique sur
-  panne technique ET quand un garde-fou rejette GLM. **Une clé OpenCode Go n'est plus obligatoire** : si
-  `OPENCODE_API_KEY` est présente, elle sert de repli quand ClinePass échoue, sinon l'erreur ClinePass remonte
-  directement vers Gemini. `GLM_ENABLED=1` reste l'interrupteur général. Choisi par `scripts/bench-go-models.mjs`
-  (kimi-k3 62/62 sur Go ; mimo-v2.6-flash, qwen3.8-flash, deepseek-v4.1-flash moins fiables ; minimax-m3 /
-  gpt-6-luna incompatibles) — non rejoué via ClinePass, même modèle. Ni ClinePass ni Go n'ont de TTS/transcription :
-  la voix reste sur Gemini. `termsEchoed` est un déclencheur d'escalade, **jamais** un rejet du modèle fort
-  (bug du 01/10 : message laissé en français quand GLM et Gemini étaient rejetés tous les deux).
+- **Chaîne de moteurs (item 423)** : GLM-5.3-flash (**ClinePass**, `CLINE_ENABLED=1` + `CLINE_API_KEY`) →
+  **kimi-k3** (aussi via ClinePass, `GO_FALLBACK_MODEL=0` pour le couper). Le secours s'applique sur
+  panne technique ET quand un garde-fou rejette GLM ; si les deux échouent → erreur propre, jamais
+  de bascule GCP. **Une clé OpenCode Go n'est plus obligatoire** : si `OPENCODE_API_KEY` est
+  présente, elle sert de repli quand ClinePass échoue. `GLM_ENABLED=1` reste l'interrupteur
+  général. `termsEchoed` déclenche une relance sur le modèle de secours, **jamais** un rejet de la
+  dernière sortie (bug du 01/10 : message laissé en français quand tous les moteurs étaient rejetés).
 - **Validation de forme** (`pickTranslation`/`pickSuggestion`) : rejette placeholder recopié, champ
   vide, khmer identique au français/anglais — antérieurement une sortie "valide JSON mais fausse"
   passait sans broncher.
-- **Escalade** : léger (GLM/COUPLE_MODELS) → si corruption détectée (script étranger, latin collé
-  SANS espace au milieu d'un mot khmer type "បុortonexus") OU échec de forme → escalade DIRECTE
-  vers Gemini fort **en bypassant GLM** (jamais un simple retry du même moteur, qui reproduirait la
-  même erreur). Si l'escalade échoue aussi → `translateInChunks` (découpage phrase par phrase),
-  dernier recours seulement, et **toujours journalisé** (`translation-issues.ts`) — plus de
-  fallback silencieux qui renvoyait le texte source déguisé en khmer.
+- **Escalade GLM** : GLM-5.3-flash → si corruption détectée (script étranger, latin collé SANS
+  espace au milieu d'un mot khmer type "បុortonexus") OU échec de forme → relance sur `kimi-k3`
+  avec les mêmes garde-fous. Si les deux échouent → pour un texte long `translateInChunks` (découpage
+  phrase par phrase), sinon erreur propre remontée à l'appelant, **toujours journalisée**
+  (`translation-issues.ts`) — jamais de khmer corrompu livré ni de bascule GCP.
 - **Anti-hallucination sémantique** : règle explicite contre le fait de spécialiser un terme vague
   de la source (surtout vers du sexuel/physique) sans justification claire dans le texte — bug réel
   trouvé le 22/09 sur "ការធ្វើថ្មី" (littéralement "ce que tu as fait de nouveau", très générique)

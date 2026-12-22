@@ -5,9 +5,6 @@
 		inputText: string;
 		sending: boolean;
 		recording: boolean;
-		speaking: boolean;
-		vadLoading: boolean;
-		transcribing: boolean;
 		showEmojis: boolean;
 		placeholder: string;
 		userLang: 'fr' | 'kh';
@@ -21,7 +18,7 @@
 	}
 
 	let {
-		inputText = $bindable(), sending, recording, speaking, vadLoading, transcribing,
+		inputText = $bindable(), sending, recording,
 		showEmojis, placeholder, userLang,
 		onInput, onKeydown, onSend, onToggleEmojis, onInsertEmoji, onPickImage, onToggleRecording
 	}: Props = $props();
@@ -42,19 +39,18 @@
 <div class="input-bar">
 	<div class="composer-pill">
 		<button class="action-btn emoji-toggle" class:active={showEmojis} onclick={onToggleEmojis} aria-label="Emojis"><Smile size={20} /></button>
-		<button class="action-btn" onclick={onPickImage} disabled={sending || recording || transcribing} aria-label="Image"><Camera size={20} /></button>
+		<button class="action-btn" onclick={onPickImage} disabled={sending || recording} aria-label="Image"><Camera size={20} /></button>
 		<button
 			class="action-btn"
-			class:recording={recording && !speaking}
-			class:speaking
+			class:recording={recording}
 			onclick={onToggleRecording}
-			disabled={sending || transcribing}
-			aria-label={vadLoading ? 'Chargement…' : recording ? 'Arrêter' : 'Vocal'}
+			disabled={sending}
+			aria-label={recording ? 'Arrêter' : 'Vocal'}
 		>
-			{#if recording || speaking}
-				<span class="wav-bars" class:wav-active={speaking}><span></span><span></span><span></span><span></span><span></span></span>
+			{#if recording}
+				<span class="wav-bars wav-active"><span></span><span></span><span></span><span></span><span></span></span>
 			{:else}
-				{#if transcribing}…{:else if vadLoading}⏳{:else}<Mic size={20} />{/if}
+				<Mic size={20} />
 			{/if}
 		</button>
 		<textarea
@@ -135,18 +131,9 @@
 		color: var(--on-accent);
 		animation: pulse-rec 1.2s ease-in-out infinite;
 	}
-	.action-btn.speaking {
-		background: linear-gradient(150deg, var(--gold), var(--gold-deep));
-		color: var(--gold-text);
-		animation: pulse-speak 0.6s ease-in-out infinite;
-	}
 	@keyframes pulse-rec {
 		0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-deep) 40%, transparent); }
 		50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent-deep) 0%, transparent); }
-	}
-	@keyframes pulse-speak {
-		0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold-deep) 50%, transparent); }
-		50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--gold-deep) 0%, transparent); }
 	}
 
 	.wav-bars { display: inline-flex; align-items: center; gap: 2px; height: 20px; }

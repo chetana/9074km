@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 import { requireAuth } from '$lib/server/auth'
-import { geminiGradeTranslation } from '$lib/server/vertex'
+import { gradeTranslation } from '$lib/server/ai'
 
 export const POST: RequestHandler = async (event) => {
 	await requireAuth(event)
@@ -14,7 +14,7 @@ export const POST: RequestHandler = async (event) => {
 	const l1 = body.l1 === 'fr' ? 'fr' : 'kh'
 
 	try {
-		const result = await geminiGradeTranslation(body.prompt, body.expected, body.answer.trim(), l1)
+		const result = await gradeTranslation(body.prompt, body.expected, body.answer.trim(), l1)
 		return json(result)
 	} catch (e: any) {
 		throw error(502, `Grading failed: ${e?.message ?? 'unknown'}`)

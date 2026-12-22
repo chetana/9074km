@@ -20,9 +20,9 @@ vi.mock('$lib/server/gcs', () => ({
 	getGcsBucket: () => ({ file: gcsFile }),
 }))
 
-const geminiGenerateLessonMock = vi.fn()
-vi.mock('$lib/server/vertex', () => ({
-	geminiGenerateLesson: (...args: unknown[]) => geminiGenerateLessonMock(...args),
+const generateLessonMock = vi.fn()
+vi.mock('$lib/server/ai', () => ({
+	generateLesson: (...args: unknown[]) => generateLessonMock(...args),
 }))
 
 vi.mock('$lib/curriculum', () => ({
@@ -43,17 +43,17 @@ beforeEach(() => {
 	files.clear()
 	requireAuthMock.mockReset()
 	requireAuthMock.mockResolvedValue({ name: 'Chetana' })
-	geminiGenerateLessonMock.mockReset()
+	generateLessonMock.mockReset()
 })
 
 describe('GET /api/apprendre/lesson — cache', () => {
-	it('cache-hit : ne rappelle PAS Gemini (économie)', async () => {
+	it('cache-hit : ne rappelle PAS GLM (économie)', async () => {
 		files.set('apprendre/lessons/unit1-fr.json', JSON.stringify({
 			unitId: 'unit1', intro: 'Bonjour', exercises: [{ q: '1' }], generatedAt: '2026-01-01T00:00:00Z',
 		}))
 		const res = await GET(fakeEvent({ unitId: 'unit1', l1: 'fr' }))
 		expect(res.status).toBe(200)
-		expect(geminiGenerateLessonMock).not.toHaveBeenCalled()
+		expect(generateLessonMock).not.toHaveBeenCalled()
 		const body = await res.json()
 		expect(body.intro).toBe('Bonjour')
 	})
@@ -62,20 +62,20 @@ describe('GET /api/apprendre/lesson — cache', () => {
 		files.set('apprendre/lessons/unit1-fr.json', JSON.stringify({
 			unitId: 'unit1', intro: 'Ancienne', exercises: [{ q: '1' }], generatedAt: '2026-01-01T00:00:00Z',
 		}))
-		geminiGenerateLessonMock.mockResolvedValue({ intro: 'Nouvelle', exercises: [{ q: '2' }] })
+		generateLessonMock.mockResolvedValue({ intro: 'Nouvelle', exercises: [{ q: '2' }] })
 
 		const res = await GET(fakeEvent({ unitId: 'unit1', l1: 'fr', fresh: '1' }))
 
-		expect(geminiGenerateLessonMock).toHaveBeenCalledTimes(1)
+		expect(generateLessonMock).toHaveBeenCalledTimes(1)
 		const body = await res.json()
 		expect(body.intro).toBe('Nouvelle')
 	})
 
 	it('pas de cache : génère puis persiste', async () => {
-		geminiGenerateLessonMock.mockResolvedValue({ intro: 'Salut', exercises: [{ q: '1' }] })
+		generateLessonMock.mockResolvedValue({ intro: 'Salut', exercises: [{ q: '1' }] })
 		const res = await GET(fakeEvent({ unitId: 'unit1', l1: 'fr' }))
 		expect(res.status).toBe(200)
-		expect(geminiGenerateLessonMock).toHaveBeenCalledTimes(1)
+		expect(generateLessonMock).toHaveBeenCalledTimes(1)
 		expect(files.has('apprendre/lessons/unit1-fr.json')).toBe(true)
 	})
 })
@@ -90,13 +90,13 @@ describe('GET /api/apprendre/lesson — erreurs', () => {
 	})
 
 	it('génération avec exercises vide : 502 (jamais une leçon inutilisable renvoyée en 200)', async () => {
-		geminiGenerateLessonMock.mockResolvedValue({ intro: 'Salut', exercises: [] })
+		generateLessonMock.mockResolvedValue({ intro: 'Salut', exercises: [] })
 		await expect(GET(fakeEvent({ unitId: 'unit1', l1: 'fr' }))).rejects.toMatchObject({ status: 502 })
 		expect(files.has('apprendre/lessons/unit1-fr.json')).toBe(false)
 	})
 
-	it('échec Gemini : 502, rien n\'est persisté', async () => {
-		geminiGenerateLessonMock.mockRejectedValue(new Error('Vertex indisponible'))
+	it('échec GLM : 502, rien n\'est persisté', async () => {
+		generateLessonMock.mockRejectedValue(new Error('GLM indisponible'))
 		await expect(GET(fakeEvent({ unitId: 'unit1', l1: 'fr' }))).rejects.toMatchObject({ status: 502 })
 		expect(files.has('apprendre/lessons/unit1-fr.json')).toBe(false)
 	})

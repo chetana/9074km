@@ -1,5 +1,5 @@
 // Types d'exercices partagés serveur ⇄ client pour le moteur d'apprentissage.
-// Les leçons sont générées par Gemini à partir du squelette CURRICULUM (curriculum.ts).
+// Les leçons sont générées par GLM à partir du squelette CURRICULUM (curriculum.ts).
 // Langue cible = français. L1 (langue maternelle de l'apprenant) = khmer pour Lys.
 
 export type ExerciseType = 'mcq' | 'listen' | 'fill' | 'order' | 'translate'
@@ -40,7 +40,7 @@ export interface OrderExercise {
 	hint: string         // sens de la phrase (en L1)
 }
 
-/** Production écrite : traduire une phrase L1 → français. Corrigé par Gemini. */
+/** Production écrite : traduire une phrase L1 → français. Corrigé par GLM. */
 export interface TranslateExercise {
 	type: 'translate'
 	prompt: string       // phrase à traduire (en L1)

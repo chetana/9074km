@@ -2,11 +2,12 @@
 	import { onMount, onDestroy, tick } from 'svelte';
 	import { auth, userStore, authReadyStore } from '$lib/auth';
 	import {
-		fetchMessages, sendMessage, suggestMessage, deleteMessage, transcribeAudio,
+		fetchMessages, sendMessage, suggestMessage, deleteMessage,
 		signUpload, uploadFile, signDownload, invalidateListCache,
-		fetchLessons, type ChatMessage, type GeminiSuggestion, type LessonEntry, type LessonItem
+		fetchLessons, type ChatMessage, type TranslationSuggestion, type LessonEntry, type LessonItem
 	} from '$lib/api';
 	import { createSpeechPlayer, unavailableMessage, type SpeechLang, type SynthLike, type UtteranceLike } from '$lib/tts';
+	import { createDictator, getRecognitionCtor, type Dictator } from '$lib/speech-recognition';
 	import { unreadCount } from '$lib/unreadStore';
 	import { getCachedMessages, getCachedXp, setCachedXp } from '$lib/localCache';
 	import { createSWR } from '$lib/swr.svelte';
@@ -56,17 +57,14 @@
 
 	let inputText = $state('');
 	let sending = $state(false);
-	let suggestion = $state<GeminiSuggestion | null>(null);
+	let suggestion = $state<TranslationSuggestion | null>(null);
 	let suggestionLoading = $state(false);
 	let lastSuggestedText = '';
 	let listEl = $state<HTMLElement | null>(null);
 	let imageUrls = $state<Record<string, string>>({});
 	let imageInput: HTMLInputElement | undefined;
-	let vadLoading = $state(false);   // init ONNX en cours
-	let recording = $state(false);    // VAD prêt, écoute active
-	let speaking = $state(false);     // voix détectée en cours
-	let transcribing = $state(false);
-	let vad: { start(): void; destroy(): void } | null = null;
+	let recording = $state(false);    // dictée navigateur en cours
+	let dictator: Dictator | null = null;
 	let selectedMsg = $state<string | null>(null);
 	let viewOffset = $state(0);       // 0 = aujourd'hui, -1 = hier, etc.
 	let isOnline = $state(true);
@@ -228,9 +226,9 @@
 			window.removeEventListener('focus', resetUnread);
 		};
 	});
-	onDestroy(() => { speechPlayer?.cancel(); stopRecording(); });
+	onDestroy(() => { speechPlayer?.cancel(); stopDictation(); });
 
-	// ── Suggestion Gemini (debounce : 5s après un mot / 7s en plein mot) ──
+	// ── Suggestion GLM (debounce : 5s après un mot / 7s en plein mot) ──
 	let debounceTimer: ReturnType<typeof setTimeout>;
 
 	function onInput() {
@@ -381,7 +379,7 @@
 		errorToastTimer = setTimeout(() => { errorToast = null; }, 3000);
 	}
 
-	// Synthèse vocale côté appareil (Web Speech API) — plus aucun appel serveur/Gemini TTS.
+	// Synthèse vocale côté appareil (Web Speech API) — plus aucun appel serveur.
 	function getSpeechPlayer() {
 		if (speechPlayer) return speechPlayer;
 		const synth = typeof window !== 'undefined' && 'speechSynthesis' in window
@@ -446,7 +444,7 @@
 
 	// Clipboard legacy : execCommand('copy') via textarea — contourne l'expiration de la
 	// "transient activation" (requis par navigator.clipboard), qui échoue au-delà de ~5s
-	// après le tap, cas typique depuis la traduction GLM plus lente que le Vertex.
+	// après le tap, cas typique depuis la traduction GLM plus lente.
 	function legacyFallbackCopy(text: string): boolean {
 		try {
 			const ta = document.createElement('textarea');
@@ -489,117 +487,49 @@
 		}
 	}
 
-	// ── Audio (VAD — Silero + noiseSuppression) ────────────────────────────
-	// Float32 PCM 16kHz → WAV (format accepté par Gemini)
-	function float32ToWav(samples: Float32Array, sampleRate = 16000): Blob {
-		const len = samples.length;
-		const buf = new ArrayBuffer(44 + len * 2);
-		const view = new DataView(buf);
-		const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
-		w(0, 'RIFF'); view.setUint32(4, 36 + len * 2, true);
-		w(8, 'WAVE'); w(12, 'fmt ');
-		view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-		view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
-		view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-		w(36, 'data'); view.setUint32(40, len * 2, true);
-		for (let i = 0; i < len; i++) {
-			const s = Math.max(-1, Math.min(1, samples[i]));
-			view.setInt16(44 + i * 2, s < 0 ? s * 32768 : s * 32767, true);
-		}
-		return new Blob([buf], { type: 'audio/wav' });
+	// ── Dictée vocale (SpeechRecognition côté navigateur, zéro audio envoyé) ──
+	// Le navigateur transcrit en texte (fr-FR pour Chet, km-KH pour Lys) via la Web Speech API ;
+	// le texte obtenu part dans le flux texte/GLM existant. Sans SpeechRecognition, message clair.
+	function startDictation() {
+		if (recording) return;
+		let finalText = '';
+		let interimText = '';
+		const d = createDictator(getRecognitionCtor(), userLang, userLang, {
+			onInterim: (text) => { interimText = text; },
+			onFinal: (text) => { finalText += (finalText ? ' ' : '') + text; },
+			onState: (state, message) => {
+				if (state === 'listening') { recording = true; return; }
+				recording = false;
+				if (state === 'idle') {
+					dictator = null;
+					const text = finalText.trim();
+					if (text) {
+						inputText = text;
+						suggestion = null;
+						void send();
+					} else if (interimText.trim()) {
+						// Arrêt manuel avant le segment final : on laisse le texte dans le champ.
+						inputText = interimText.trim();
+						onInput();
+					}
+					return;
+				}
+				if (message) showError(message);
+			},
+		});
+		dictator = d;
+		if (!d.start()) { dictator = null; recording = false; }
 	}
 
-	function arrayBufferToBase64(buf: ArrayBuffer): string {
-		const bytes = new Uint8Array(buf);
-		let binary = '';
-		for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-		return btoa(binary);
-	}
-
-	async function processAudio(samples: Float32Array) {
-		if (!firstName) return;
-		if (samples.length < 16000 * 0.8) return; // < 0.8s → bruit court, ignorer
-		transcribing = true;
-
-		// --- OPTIMISTIC UI : Ajout immédiat d'une bulle temporaire ---
-		const tempId = `temp-${Date.now()}`;
-		const tempMsg: ChatMessage = {
-			id: tempId,
-			author: firstName,
-			text: '...',
-			fr: '', en: '', kh: '',
-			ts: new Date().toISOString(),
-			source: 'audio'
-		};
-		swrMessages.data = [...(swrMessages.data ?? []), tempMsg];
-		await tick();
-		scrollToBottom();
-
-		try {
-			const wav = float32ToWav(samples);
-			const base64 = arrayBufferToBase64(await wav.arrayBuffer());
-			const lastMsg = messages.length > 0 ? messages[messages.length - 1].text : undefined;
-			const result = await transcribeAudio(base64, 'audio/wav', lastMsg);
-			if (!result.text.trim()) {
-				swrMessages.data = swrMessages.data.filter(m => m.id !== tempId);
-				return;
-			}
-			const msg = await sendMessage(Y, M, D, firstName, result.text, { fr: result.fr, en: result.en, kh: result.kh }, undefined, 'audio');
-			// Remplace la bulle temporaire
-			swrMessages.data = swrMessages.data.map(m => m.id === tempId ? msg : m);
-		} catch {
-			swrMessages.data = swrMessages.data.filter(m => m.id !== tempId);
-			showError(userLang === 'kh' ? '❌ ការចំលងសម្លេងបានបរាជ័យ' : '❌ Échec de la transcription');
-		} finally {
-			transcribing = false;
-		}
-	}
-
-	async function startRecording() {
-		if (vad || vadLoading) return;
-		vadLoading = true;
-		try {
-			// Import dynamique (SSR-safe) — charge le modèle Silero + ONNX
-			const { MicVAD } = await import('@ricky0123/vad-web');
-			const micVad = await MicVAD.new({
-				// AI-DEV: "workletURL"/"modelURL" n'existent PAS dans cette version (0.0.30) de
-				// vad-web — c'était silencieusement ignoré (TS ne le voyait pas vu le cast `as any`
-				// implicite d'un objet non typé auparavant). La vraie API est `baseAssetPath` (préfixe
-				// combiné à des noms de fichiers fixes : vad.worklet.bundle.min.js, silero_vad_*.onnx)
-				// + `model`. Sans "model: 'v5'" explicite, le défaut est "legacy" — donc le modèle v5
-				// copié par viteStaticCopy (vite.config.ts) n'était jamais réellement chargé.
-				baseAssetPath: '/',
-				model: 'v5',
-				ortConfig: (ort: any) => { ort.env.wasm.wasmPaths = '/'; },
-				// "additionalAudioConstraints" n'existe pas non plus dans cette version — sans effet
-				// ici de toute façon, `getStream` par défaut demande déjà ces 3 contraintes.
-				onSpeechStart: () => { speaking = true; },
-				onSpeechEnd: (audio: Float32Array) => {
-					speaking = false;
-					if (!transcribing) void processAudio(audio);
-				},
-			});
-			vad = micVad;
-			vad.start();
-			vadLoading = false;
-			recording = true;
-		} catch (e) {
-			console.error('VAD init failed:', e);
-			vadLoading = false;
-		}
-	}
-
-	function stopRecording() {
-		vad?.destroy();
-		vad = null;
-		vadLoading = false;
+	function stopDictation() {
+		dictator?.abort();
+		dictator = null;
 		recording = false;
-		speaking = false;
 	}
 
-	async function toggleRecording() {
-		if (vadLoading || recording) stopRecording();
-		else await startRecording();
+	function toggleRecording() {
+		if (recording) { dictator?.stop(); return; }
+		startDictation();
 	}
 
 	// ── Envoi ─────────────────────────────────────────────────────────────
@@ -649,7 +579,7 @@
 			void autoCopy(msg);
 		} catch {
 			// AI-DEV: le fetch peut échouer côté client (PWA mise en arrière-plan pendant les
-			// quelques secondes de traduction Vertex — surtout si re-roll/découpage) alors que
+			// quelques secondes de traduction GLM — surtout si re-roll/découpage) alors que
 			// le serveur, lui, a bien fini d'écrire le message traduit (son exécution ne dépend
 			// pas de l'état du client). Avant de déclarer un échec, on revérifie sur le serveur :
 			// si le message y est déjà, on l'affiche normalement — sinon Lys voyait une fausse
@@ -919,9 +849,6 @@
 			bind:inputText
 			{sending}
 			{recording}
-			{speaking}
-			{vadLoading}
-			{transcribing}
 			{showEmojis}
 			placeholder={ui.placeholder}
 			{userLang}

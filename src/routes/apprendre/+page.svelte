@@ -63,7 +63,7 @@
 	}
 	function closeSheet() { selected = null; }
 
-	// Lance la leçon interactive (exercices générés par Gemini).
+	// Lance la leçon interactive (exercices générés par GLM).
 	let playing = $state<Unit | null>(null);
 	function startUnit(u: Unit) {
 		selected = null;

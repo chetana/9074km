@@ -1,5 +1,5 @@
 // Fonctions PURES du pipeline de traduction (validation de forme, détection de corruption,
-// nettoyage) — extraites de vertex.ts le 22/09/2026 pour être testables avec Vitest sans dépendre
+// nettoyage) — extraites de l'ancien vertex.ts le 22/09/2026 pour être testables avec Vitest sans dépendre
 // de `$env/dynamic/private` (module virtuel SvelteKit, indisponible hors du pipeline Vite/Kit).
 // Zéro appel réseau ici, zéro accès à `env` : tout est testable en donnant juste des chaînes.
 
@@ -8,7 +8,7 @@ export interface Translations { fr: string; en: string; kh: string; lang?: strin
 // GLOSSARY_KH_LINES) — le modèle s'engage alors aussi sur le rendu fr/en avant de rédiger.
 export interface TranslateTerm { src: string; kh: string; fr?: string; en?: string }
 export interface LessonItem { original: string; corrected: string; explanation: string }
-export interface GeminiSuggestion {
+export interface TranslationSuggestion {
 	corrected: string; fr: string; en: string; kh: string; lang: string; question: string; lessons?: LessonItem[]
 }
 
@@ -166,7 +166,7 @@ export function frEnIdentical(sourceText: string, fr?: string, en?: string): boo
 	return a.length >= 8 && a === b
 }
 
-// Raisons d'escalade — source unique partagée par la prod (vertex.ts), l'éval (eval-baseline.mjs)
+// Raisons d'escalade — source unique partagée par la prod (ai.ts), l'éval (eval-baseline.mjs)
 // et le journal (translation-issues). json_truncated n'y figure PAS : une troncature lève déjà au
 // JSON.parse (relance/escalade existantes) et looksTruncatedJson ne sert qu'à la classer.
 export type TranslationIssueReason =
@@ -192,7 +192,7 @@ export function structuralKhmerIssue(
 
 // Chaîne de décision unique « sortie khmère suspecte ? » (null = rien de suspect) — les contrôles
 // structurels les plus durs (corruption certaine) d'abord, les heuristiques de sens ensuite.
-// Partagée par les 2 sites prod (translateWithEscalation, geminiSuggest) et l'éval : avant, chaque
+// Partagée par les 2 sites prod (translateWithGlm, suggestTranslation) et l'éval : avant, chaque
 // site recopiait la chaîne — deux copies qui divergent silencieusement à chaque garde-fou ajouté.
 export function suspectKhmerIssue(
 	sourceText: string, t: { kh: string; fr: string; en: string }, isChet: boolean | null
@@ -242,7 +242,7 @@ export function pickTranslation(raw: string): Translations & { terms: TranslateT
 	return { fr: t.fr, en: t.en, kh: t.kh, lang, terms }
 }
 
-export function pickSuggestion(raw: string): GeminiSuggestion & { terms: TranslateTerm[] } {
+export function pickSuggestion(raw: string): TranslationSuggestion & { terms: TranslateTerm[] } {
 	const s = JSON.parse(raw)
 	if (typeof s.kh !== 'string' || !s.kh.trim()) throw new Error('champ kh manquant/vide')
 	if (typeof s.fr !== 'string' || !s.fr.trim()) throw new Error('champ fr manquant/vide')

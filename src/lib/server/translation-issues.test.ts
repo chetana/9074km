@@ -21,7 +21,7 @@ describe('logTranslationIssue — journal expurgé', () => {
 			author: 'Chet',
 			badKh: 'សួស្តី حلم បង',
 			fixedKh: 'សួស្តី حلم',
-			engine: 'gemini',
+			engine: 'glm',
 		})
 
 		expect(saveMock).toHaveBeenCalledTimes(1)

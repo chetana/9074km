@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 import { requireAuth } from '$lib/server/auth'
 import { getGcsBucket } from '$lib/server/gcs'
-import { geminiGenerateLesson } from '$lib/server/vertex'
+import { generateLesson } from '$lib/server/ai'
 import { getUnit } from '$lib/curriculum'
 import type { Lesson } from '$lib/exercises'
 
@@ -36,10 +36,10 @@ export const GET: RequestHandler = async (event) => {
 		}
 	}
 
-	// Génération Gemini
+	// Génération GLM
 	let generated: any
 	try {
-		generated = await geminiGenerateLesson({
+		generated = await generateLesson({
 			level: unit.level,
 			title: unit.title_fr,
 			grammar: unit.grammar,

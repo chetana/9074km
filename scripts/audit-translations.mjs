@@ -4,9 +4,10 @@
  * garde-fous de prod (khmer-guards.ts) ne voient pas (ex : « អូនលក់ដាច់ណាស់ » = « j'ai très bien
  * vendu » stocké « j'ai dormi profondément », 12-13/10/2026).
  *
- * Principe : pour chaque message, Gemini produit une traduction de RÉFÉRENCE (source khmer → fr,
- * ou rétro-traduction du kh stocké → fr pour une source fr), puis un 2e appel JUGE compare la
- * traduction stockée à la référence et au texte d'origine : ok / nuance / faux.
+ * Principe : pour chaque message, GLM (ClinePass / OpenCode Go) produit une traduction de
+ * RÉFÉRENCE (source khmer → fr, ou rétro-traduction du kh stocké → fr pour une source fr), puis
+ * un 2e appel JUGE compare la traduction stockée à la référence et au texte d'origine : ok /
+ * nuance / faux.
  *
  * Usage :
  *   node --experimental-strip-types scripts/audit-translations.mjs [--days 7] [--date 2026-10-12]
@@ -17,12 +18,11 @@
  *   --max N      plafond de messages audités (défaut 200, les plus récents gardés)
  *   --json F     écrit le rapport dans F (jamais dans le repo par défaut)
  *
- * LECTURE SEULE : aucune écriture S3/DB. Coûte de vrais appels Vertex (2 par message, ~0,001 $
- * le message avec gemini-3.6-flash) — à lancer à la main, jamais en CI.
+ * LECTURE SEULE : aucune écriture S3/DB. Coûte de vrais appels GLM (2 par message, abonnement
+ * ClinePass/OpenCode Go, coût marginal 0) — à lancer à la main, jamais en CI.
  */
 import { readFileSync, writeFileSync } from 'fs'
 import { execSync } from 'child_process'
-import { createSign } from 'crypto'
 
 const ENV = Object.fromEntries(
 	readFileSync(new URL('../.env', import.meta.url), 'utf8')
@@ -32,75 +32,46 @@ const ENV = Object.fromEntries(
 		})
 )
 
-const MODEL = 'gemini-3.6-flash'
-// $ par million de tokens (entrée, sortie) — mêmes tarifs que bench-gemini-models.mjs.
-const PRICES = {
-	'gemini-2.5-flash-lite': [0.10, 0.40],
-	'gemini-2.5-flash': [0.30, 2.50],
-	'gemini-3.1-flash-lite': [0.25, 1.50],
-	'gemini-3.6-flash': [0.75, 3.75],
-	'gemini-3.7-flash': [0.75, 3.75],
-	'gemini-3.8-flash': [0.75, 3.75],
-}
-
-function parseServiceAccountJson(raw) {
-	let fixed = '', inString = false, i = 0
-	while (i < raw.length) {
-		if (inString && raw[i] === '\\') { fixed += raw[i++]; if (i < raw.length) fixed += raw[i++]; continue }
-		if (raw[i] === '"') inString = !inString
-		if (!inString && raw[i] === '\\' && raw[i + 1] === 'n') { i += 2; continue }
-		fixed += raw[i++]
-	}
-	const c = JSON.parse(fixed)
-	c.private_key = c.private_key.replace(/\\n/g, '\n').trim() + '\n'
-	c.client_email = c.client_email.trim()
-	return c
-}
-
-async function getAccessToken() {
-	const c = parseServiceAccountJson(ENV.GCS_SERVICE_ACCOUNT_JSON)
-	const now = Math.floor(Date.now() / 1000)
-	const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
-	const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: c.client_email, scope: 'https://www.googleapis.com/auth/cloud-platform', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })}`
-	const sig = createSign('RSA-SHA256').update(unsigned).sign(c.private_key, 'base64url')
-	const r = await fetch('https://oauth2.googleapis.com/token', {
-		method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-		body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${sig}` }),
-	})
-	return (await r.json()).access_token
-}
-
-const PROJECT = ENV.VERTEX_PROJECT_ID ?? 'cykt-399216'
-const LOCATION = ENV.VERTEX_LOCATION ?? 'us-central1'
-function endpoint(model) {
-	return model.startsWith('gemini-3')
-		? `https://aiplatform.googleapis.com/v1/projects/${PROJECT}/locations/global/publishers/google/models/${model}:generateContent`
-		: `https://${LOCATION}-aiplatform.googleapis.com/v1/projects/${PROJECT}/locations/${LOCATION}/publishers/google/models/${model}:generateContent`
-}
+// GLM uniquement (aucun appel Gemini/Vertex/GCP) — même chaîne que la prod.
+const MODEL = 'glm-5.3-flash'
+const CLINE_KEY = process.env.CLINE_API_KEY || ENV.CLINE_API_KEY
+const viaCline = !!CLINE_KEY
+const GO_KEY = ENV.OPENCODE_API_KEY
 
 const usage = { calls: 0, tin: 0, tout: 0, errors: 0 }
 
-async function callGemini(token, model, system, user, budget) {
+async function callModel(system, user, budget) {
+	if (!viaCline && !GO_KEY) return { error: 'clé GLM absente (CLINE_API_KEY / OPENCODE_API_KEY)' }
 	for (let attempt = 0; attempt < 4; attempt++) {
-		const r = await fetch(endpoint(model), {
-			method: 'POST',
-			headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				systemInstruction: { parts: [{ text: system }] },
-				contents: [{ role: 'user', parts: [{ text: user }] }],
-				generationConfig: { temperature: 0.2, maxOutputTokens: budget, thinkingConfig: { thinkingBudget: 0 }, responseMimeType: 'application/json' },
-			}),
-		})
-		const d = await r.json()
+		const r = await fetch(
+			viaCline ? 'https://api.cline.bot/api/v1/chat/completions' : 'https://opencode.ai/zen/go/v1/chat/completions',
+			{
+				method: 'POST',
+				headers: {
+					Authorization: `Bearer ${viaCline ? CLINE_KEY : GO_KEY}`,
+					'Content-Type': 'application/json',
+					'x-opencode-session': 'lys-audit-translations',
+				},
+				body: JSON.stringify({
+					model: viaCline ? 'cline-pass/glm-5.3-flash' : 'glm-5.3-flash',
+					stream: false,
+					messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+					temperature: 0.2,
+					max_tokens: Math.min(4096, budget),
+					reasoning_effort: 'low',
+				}),
+			}
+		)
+		const rawBody = await r.json().catch(() => ({}))
 		usage.calls++
 		if (r.status === 429) { await new Promise(res => setTimeout(res, 4000 * (attempt + 1))); continue }
-		if (!r.ok) return { error: `${r.status} ${(d?.error?.message ?? '').slice(0, 120)}` }
-		const cand = d?.candidates?.[0]
-		const u = d?.usageMetadata ?? {}
-		usage.tin += u.promptTokenCount ?? 0
-		usage.tout += u.candidatesTokenCount ?? 0
-		if (cand?.finishReason === 'MAX_TOKENS' && budget < 4096) { budget *= 2; continue }
-		const raw = (cand?.content?.parts?.[0]?.text ?? '').replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
+		if (!r.ok) return { error: `${r.status} ${(rawBody?.error?.message ?? '').slice(0, 120)}` }
+		const d = rawBody?.data ?? rawBody
+		const choice = d?.choices?.[0]
+		const u = d?.usage ?? rawBody?.usage ?? {}
+		usage.tin += u.prompt_tokens ?? 0
+		usage.tout += u.completion_tokens ?? 0
+		const raw = (choice?.message?.content ?? '').replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
 		try { return { json: JSON.parse(raw) } } catch { return { error: `JSON invalide : ${raw.slice(0, 80)}` } }
 	}
 	return { error: '429 persistant' }
@@ -163,16 +134,14 @@ const total = items.length
 if (items.length > max) items = items.slice(-max)
 console.log(`${sources.length} jour(s) lu(s), ${total} message(s) à auditer${total > max ? `, plafonné aux ${max} derniers (--max)` : ''}. Modèle : ${MODEL}\n`)
 
-const token = await getAccessToken()
-
 async function audit(it) {
 	const ref = it.srcKh
-		? await callGemini(token, MODEL, REF_SYSTEM_KM, `Auteur : ${it.author}\nMessage khmer :\n${it.text}`, 512)
-		: await callGemini(token, MODEL, REF_SYSTEM_BACK, `Texte khmer :\n${it.stored}`, 512)
+		? await callModel(REF_SYSTEM_KM, `Auteur : ${it.author}\nMessage khmer :\n${it.text}`, 512)
+		: await callModel(REF_SYSTEM_BACK, `Texte khmer :\n${it.stored}`, 512)
 	if (ref.error) return { ...it, error: `référence : ${ref.error}` }
 	const reference = String(ref.json.fr ?? '')
 	const user = `Auteur : ${it.author}\nTexte d'ORIGINE (${it.srcKh ? 'khmer' : 'français'}) :\n${it.text}\n\nTraduction STOCKÉE (${it.srcKh ? 'français' : 'khmer'}) :\n${it.stored}\n\nRéférence (français${it.srcKh ? '' : ', rétro-traduction du khmer stocké'}) :\n${reference}`
-	const j = await callGemini(token, MODEL, JUDGE_SYSTEM, user, 512)
+	const j = await callModel(JUDGE_SYSTEM, user, 512)
 	if (j.error) return { ...it, reference, error: `juge : ${j.error}` }
 	const verdict = ['ok', 'nuance', 'faux'].includes(j.json.verdict) ? j.json.verdict : 'nuance'
 	return { ...it, reference, verdict, raison: j.json.raison ?? '', terme: j.json.terme_khmer_en_cause ?? '', correction: j.json.correction_proposee ?? '', correction_en: j.json.correction_en ?? '' }
@@ -211,9 +180,8 @@ if (fauxList.length) {
 	}
 }
 
-const [pin, pout] = PRICES[MODEL] ?? [0, 0]
-const cost = (usage.tin * pin + usage.tout * pout) / 1e6
-console.log(`\n${usage.calls} appels Gemini (${MODEL}), ${usage.tin} tok in / ${usage.tout} tok out, coût estimé ≈ ${cost.toFixed(4)} $`)
+const cost = 0 // abonnement ClinePass/OpenCode Go : coût marginal nul
+console.log(`\n${usage.calls} appels GLM (${MODEL}), ${usage.tin} tok in / ${usage.tout} tok out, coût marginal 0 (abonnement)`)
 
 if (jsonOut) {
 	writeFileSync(jsonOut, JSON.stringify({ model: MODEL, counts: { ok: count('ok'), nuance: count('nuance'), faux: count('faux'), erreurs: errs.length }, calls: usage.calls, cost_usd: cost, results: [...sorted, ...errs] }, null, 2))

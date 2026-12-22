@@ -22,9 +22,9 @@ vi.mock('$lib/server/gcs', () => ({
 	getGcsBucket: () => ({ file: gcsFile }),
 }))
 
-const geminiTranslateAllMock = vi.fn()
-vi.mock('$lib/server/vertex', () => ({
-	geminiTranslateAll: (...args: unknown[]) => geminiTranslateAllMock(...args),
+const translateAllMock = vi.fn()
+vi.mock('$lib/server/ai', () => ({
+	translateAll: (...args: unknown[]) => translateAllMock(...args),
 }))
 
 vi.mock('$lib/server/push', () => ({
@@ -44,45 +44,45 @@ function fakeEvent(searchParams: Record<string, string>, body?: unknown) {
 beforeEach(() => {
 	files.clear()
 	requireAuthMock.mockReset()
-	geminiTranslateAllMock.mockReset()
+	translateAllMock.mockReset()
 })
 
 describe('POST /api/chat/messages — coût de traduction', () => {
-	it('traductions déjà fournies par le client : n\'appelle PAS geminiTranslateAll (économie)', async () => {
+	it('traductions déjà fournies par le client : n\'appelle PAS translateAll (économie)', async () => {
 		requireAuthMock.mockResolvedValue({ name: 'Chetana' })
 		const res = await POST(fakeEvent({ y: '2026', m: '09', d: '22' }, {
 			author: 'Chétana', text: 'Bonjour', fr: 'Bonjour', en: 'Hello', kh: 'សួស្តី', lang: 'fr',
 		}))
 		expect(res.status).toBe(200)
-		expect(geminiTranslateAllMock).not.toHaveBeenCalled()
+		expect(translateAllMock).not.toHaveBeenCalled()
 	})
 
 	it('traduction client khmère contenant de l\'arabe : jetée, re-traduite côté serveur, jamais stockée telle quelle', async () => {
 		requireAuthMock.mockResolvedValue({ name: 'Chetana' })
-		geminiTranslateAllMock.mockResolvedValue({ fr: 'Bonjour', en: 'Hello', kh: 'សួស្តី', lang: 'fr' })
+		translateAllMock.mockResolvedValue({ fr: 'Bonjour', en: 'Hello', kh: 'សួស្តី', lang: 'fr' })
 
 		const res = await POST(fakeEvent({ y: '2026', m: '09', d: '22' }, {
 			author: 'Chétana', text: 'Bonjour', fr: 'Bonjour', en: 'Hello', kh: 'សួស្តី حلم', lang: 'fr',
 		}))
 
 		expect(res.status).toBe(200)
-		expect(geminiTranslateAllMock).toHaveBeenCalledTimes(1)
+		expect(translateAllMock).toHaveBeenCalledTimes(1)
 		const saved = JSON.parse(files.get('chat/2026/09/22.json')!)
 		expect(saved[0].kh).toBe('សួស្តី')
 		expect(saved[0].kh).not.toMatch(/[\u0600-\u06FF]/)
 	})
 
-	it('sans traductions fournies : appelle geminiTranslateAll avec le contexte des derniers messages', async () => {
+	it('sans traductions fournies : appelle translateAll avec le contexte des derniers messages', async () => {
 		requireAuthMock.mockResolvedValue({ name: 'Chetana' })
 		files.set('chat/2026/09/22.json', JSON.stringify([
 			{ id: '1', author: 'Vornsok', text: 'Salut', fr: 'Salut', en: 'Hi', kh: 'សួស្តី', ts: '2026-09-22T10:00:00Z' },
 		]))
-		geminiTranslateAllMock.mockResolvedValue({ fr: 'Ça va ?', en: 'How are you?', kh: 'សុខសប្បាយទេ?', lang: 'fr' })
+		translateAllMock.mockResolvedValue({ fr: 'Ça va ?', en: 'How are you?', kh: 'សុខសប្បាយទេ?', lang: 'fr' })
 
 		await POST(fakeEvent({ y: '2026', m: '09', d: '22' }, { author: 'Chétana', text: 'Ça va ?' }))
 
-		expect(geminiTranslateAllMock).toHaveBeenCalledTimes(1)
-		const [text, author, context] = geminiTranslateAllMock.mock.calls[0]
+		expect(translateAllMock).toHaveBeenCalledTimes(1)
+		const [text, author, context] = translateAllMock.mock.calls[0]
 		expect(text).toBe('Ça va ?')
 		expect(author).toBe('Chétana')
 		expect(context).toContain('Vornsok: Salut')
@@ -90,7 +90,7 @@ describe('POST /api/chat/messages — coût de traduction', () => {
 
 	it('échec de traduction : le message est quand même stocké (champs vides), pas de 500', async () => {
 		requireAuthMock.mockResolvedValue({ name: 'Chetana' })
-		geminiTranslateAllMock.mockRejectedValue(new Error('GLM et Gemini tous les deux en panne'))
+		translateAllMock.mockRejectedValue(new Error('GLM en panne'))
 
 		const res = await POST(fakeEvent({ y: '2026', m: '09', d: '22' }, { author: 'Chétana', text: 'Ça va ?' }))
 

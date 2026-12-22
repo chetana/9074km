@@ -5,7 +5,8 @@ import { env } from '$env/dynamic/private'
  *
  * Pourquoi : l'abonnement ClinePass ($9.99/mois) inclut les MÊMES modèles que
  * l'abonnement OpenCode Go (glm-5.3-flash, kimi-k3…) avec un quota 2-5x. On l'utilise
- * en premier, OpenCode Go prend le relais sur échec, puis Gemini (payant à l'usage).
+ * en premier, OpenCode Go prend le relais sur échec. C'est le SEUL moteur IA de l'app
+ * (plus aucun Gemini/Vertex/GCP depuis l'item 423).
  * Endpoint OpenAI-compatible documenté (docs.cline.bot/api) :
  *   POST https://api.cline.bot/api/v1/chat/completions   (Authorization: Bearer CLINE_API_KEY)
  * Modèle : slug complet `cline-pass/glm-5.3-flash`. stream:false obligatoire ici.
@@ -91,7 +92,7 @@ export function glmEnabled(): boolean {
 	return env.GLM_ENABLED === '1' && (clineEnabled() || !!env.OPENCODE_API_KEY)
 }
 
-// Modèle de SECOURS (ClinePass, sinon Go), essayé avant Gemini (payant à l'usage). Choisi au
+// Modèle de SECOURS (ClinePass, sinon Go), essayé avant d'abandonner proprement. Choisi au
 // banc du 01/10/2026 (scripts/bench-go-models.mjs, 31 cas réels, prompt de prod) : kimi-k3 31/31
 // sans escalade, 9 s ; mimo-v2.6-flash 31/31 mais 15 s ; qwen3.8-flash 21/31, deepseek-v4.1-flash
 // 26/31 ; minimax-m3 et gpt-6-luna incompatibles avec ce format. GO_FALLBACK_MODEL=0 désactive.
@@ -101,10 +102,10 @@ export function goFallbackModel(): string | null {
 	return glmEnabled() && m && m !== '0' && m !== GLM_MODEL ? m : null
 }
 
-/** Appel brut Go avec relance sur MAX_TOKENS (mêmes garde-fous que geminiRequest).
+/** Appel brut Go avec relance sur MAX_TOKENS.
  * ClinePass est essayé en premier sur le modèle par défaut (même glm-5.3-flash, quota
  * d'abonnement ClinePass) — sur échec, OpenCode Go prend le relais sans rien changer
- * pour l'appelant, puis Gemini en dernier recours côté appelant. */
+ * pour l'appelant (qui relance alors le modèle de secours, jamais GCP). */
 export async function chatGo(
 	system: string,
 	user: string,
@@ -149,7 +150,7 @@ export async function chatGo(
 		})
 		const data = await res.json() as any
 		if (!res.ok) {
-			// Quota saturé / indispo → on veut laisser le fallback Gemini prendre la main
+			// Quota saturé / indispo → l'erreur remonte, le modèle de secours Go prend le relais
 			console.warn(`[glm] échec ${res.status}: ${data?.error?.message ?? 'inconnu'}`)
 			lastError = new Error(`GLM ${res.status}: ${data?.error?.message ?? 'inconnu'}`)
 			break

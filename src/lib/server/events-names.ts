@@ -1,4 +1,4 @@
-import { geminiTranslateAll } from './vertex'
+import { translateAll } from './ai'
 import { buildEventNameUser } from './khmer-guards'
 import { containsKhmer } from './events-validate'
 import { applyTranslations } from './events-store'
@@ -21,7 +21,7 @@ export function scheduleNameTranslation(userId: number, eventId: number, srcLang
 
 async function translateAndApply(eventId: number, srcLang: NameLang, srcText: string): Promise<void> {
   try {
-    const t = await geminiTranslateAll(srcText, undefined, undefined, buildEventNameUser)
+    const t = await translateAll(srcText, undefined, undefined, buildEventNameUser)
     const out = { fr: clamp(t.fr, srcText), en: clamp(t.en, srcText), kh: clamp(t.kh, srcText) }
     out[srcLang] = srcText
     // Un « khmer » sans caractère khmer = repli de dernier recours du moteur : on laisse en attente.
@@ -55,7 +55,7 @@ export function resetHealForTests() { healed.clear() }
 /** Relance la traduction des noms restés en attente (évènements créés par script) ; 10 min entre
  * deux essais, 3 essais max par évènement. Dès que ≥ 2 noms sont en attente, ils partent en UN
  * SEUL appel batch (chantier item 61) : le plafond de quota est réservé nom par nom avant l'appel,
- * le repli individuel (geminiTranslateAll) ne re-consomme donc pas de quota. Un nom seul suit le
+ * le repli individuel (translateAll) ne re-consomme donc pas de quota. Un nom seul suit le
  * chemin historique (scheduleNameTranslation), inchangé. */
 export function healPendingNames(
   userId: number,

@@ -1,5 +1,5 @@
 // Cas de test de traduction PARTAGÉS entre scripts/eval-translate.mjs (GLM, prod) et
-// scripts/bench-gemini-models.mjs (comparaison de modèles Gemini) — un seul endroit, pour ne pas
+// l'éval de traduction (modèles GLM) — un seul endroit, pour ne pas
 // recréer les copies désynchronisées que le refactor P4 du 22/09/2026 avait supprimées.
 import {
 	containsForeignScript, containsGluedLatin, glossaryEchoed, numbersPreserved,

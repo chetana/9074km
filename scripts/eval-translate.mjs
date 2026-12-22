@@ -15,7 +15,7 @@
  *   node --experimental-strip-types scripts/eval-translate.mjs --runs 6 --only "24/09 soir"   # 6 essais par cas, filtrés par nom
  *
  * Lecture seule : aucune écriture, ni en base ni sur S3. À lancer à la main avant tout changement
- * de prompt/modèle dans vertex.ts/glm.ts — jamais en CI (coûte de vrais appels GLM/Gemini).
+ * de prompt/modèle dans ai.ts/glm.ts — jamais en CI (coûte de vrais appels GLM).
  */
 import { readFileSync } from 'fs'
 import { execSync } from 'child_process'
@@ -24,7 +24,7 @@ import {
 	containsForeignScript, containsGluedLatin, glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped,
 } from '../src/lib/server/khmer-guards.ts'
 
-// Prompt système EXACT de la prod pour GLM : vertex.ts appelle chatGo(`${system}\n\n${GLM_ADAPT}`, …).
+// Prompt système EXACT de la prod pour GLM : ai.ts appelle chatGo(`${system}\n\n${GLM_ADAPT}`, …).
 const glmSystem = (author) => `${buildTranslateSystem(author)}\n\n${GLM_ADAPT}`
 import { REGRESSION_CASES, PRONOUN_CASES } from './translate-cases.mjs'
 
@@ -101,7 +101,7 @@ async function runRegressionCases(runs, only) {
 			if (c.checkFrEn || !smp.ok) console.log(`        fr: ${smp.fr}\n        en: ${smp.en}`)
 		}
 	}
-	console.log(`\nEscalades vers Gemini que la prod aurait déclenchées : ${escalations}/${total}${escalations ? ` (${JSON.stringify(why)})` : ''}`)
+	console.log(`\nRejets des garde-fous que la prod aurait escaladés : ${escalations}/${total}${escalations ? ` (${JSON.stringify(why)})` : ''}`)
 	console.log(`${failures === 0 ? '✅ Tous les cas de régression passent.' : `❌ ${failures} échec(s) — lire le prompt/glossaire avant de merger.`}`)
 	return failures
 }

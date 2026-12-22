@@ -223,7 +223,7 @@ export interface LessonItem {
 	explanation: string;
 }
 
-export interface GeminiSuggestion {
+export interface TranslationSuggestion {
 	corrected: string;
 	fr: string;
 	en: string;
@@ -281,20 +281,11 @@ export async function fetchLessons(): Promise<LessonEntry[]> {
 	}
 }
 
-export async function transcribeAudio(audio: string, mimeType: string, previousMessage?: string): Promise<{ text: string; fr: string; en: string; kh: string }> {
-	const res = await apiFetch('/api/chat/transcribe', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ audio, mimeType, previousMessage })
-	});
-	return res.json();
-}
-
 export async function deleteMessage(y: string, m: string, d: string, id: string): Promise<void> {
 	await apiFetch(`/api/chat/messages?y=${y}&m=${m}&d=${d}&id=${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export async function suggestMessage(text: string, previousMessage?: string): Promise<GeminiSuggestion> {
+export async function suggestMessage(text: string, previousMessage?: string): Promise<TranslationSuggestion> {
 	const res = await apiFetch('/api/chat/suggest', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
