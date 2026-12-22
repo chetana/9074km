@@ -7,6 +7,7 @@ import { getDB } from '$lib/server/db'
 import { users } from '$lib/server/schema'
 import { rateLimitDecision } from '$lib/server/rate-limit'
 import { createDevAuthHandle } from '$lib/server/dev-auth'
+import { extractBearerToken, verifyLogtoBearerToken } from '$lib/server/bearer-auth'
 import { parseAllowedEmails, isEmailAllowed, isAccessExemptPath, forbiddenResponse } from '$lib/server/access'
 import { dev } from '$app/environment'
 
@@ -154,8 +155,46 @@ const dbUser: Handle = async ({ event, resolve }) => {
 	return resolve(event)
 }
 
+// App Android native : Authorization: Bearer <id_token Logto> sur les routes /api/*.
+// Vérifie le JWT RS256 contre le JWKS Logto, puis pose locals.user comme le ferait le cookie.
+// dbUser applique ensuite la même allowlist ALLOWED_EMAILS et le même upsert users que le web.
+const bearerUnauthorized = () =>
+	new Response(JSON.stringify({ error: 'unauthorized' }), {
+		status: 401,
+		headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+	})
+
+let lastBearerDeniedLog = 0
+const bearerAuth: Handle = async ({ event, resolve }) => {
+	if (!event.url.pathname.startsWith('/api/')) return resolve(event)
+	const header = event.request.headers.get('authorization')
+	if (!header) return resolve(event)
+	const token = extractBearerToken(header)
+	if (token === undefined) return resolve(event) // pas un schéma Bearer : comportement web inchangé
+	if (token === null) return bearerUnauthorized()
+
+	const result = await verifyLogtoBearerToken(token, {
+		endpoint: env.LOGTO_ENDPOINT,
+		appIds: [env.LOGTO_APP_ID, env.LOGTO_NATIVE_APP_ID],
+	})
+	if (!result.ok) {
+		if (Date.now() - lastBearerDeniedLog > 300_000) {
+			lastBearerDeniedLog = Date.now()
+			console.warn('[auth] jeton Bearer refusé:', result.reason)
+		}
+		return bearerUnauthorized()
+	}
+	event.locals.user = {
+		sub: result.claims.sub,
+		email: result.claims.email,
+		name: result.claims.name,
+		picture: result.claims.picture,
+	} as App.Locals['user']
+	return resolve(event)
+}
+
 // DEV-ONLY (e2e) : E2E_AUTH_USER n'est lu que hors production, voir $lib/server/dev-auth.ts.
 // Placé AVANT dbUser : une vraie session Logto (locals.user) garde la priorité côté dbUser.
 const devAuth = createDevAuthHandle(() => ({ dev, nodeEnv: process.env.NODE_ENV, raw: env.E2E_AUTH_USER }))
 
-export const handle = sequence(clearStaleCookie, logto, devAuth, dbUser, rateLimit)
+export const handle = sequence(clearStaleCookie, bearerAuth, logto, devAuth, dbUser, rateLimit)

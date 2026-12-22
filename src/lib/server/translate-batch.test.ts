@@ -105,6 +105,12 @@ describe('translateNamesBatch', () => {
 		expect(out[0]).toBeNull()
 	})
 
+	it('mélange khmer + arabe dans un item → item null (jamais envoyé tel quel)', async () => {
+		chatGoMock.mockResolvedValueOnce(reply([1, 'fr', 'x', 'ពួកគេលក់កាហ្វេ حلم នៅខាងក្រោម', 'F1']))
+		const out = await translateNamesBatch(['a'])
+		expect(out[0]).toBeNull()
+	})
+
 	it('romanisation latine entre parenthèses nettoyée, pas rejetée (cleanKhmer)', async () => {
 		chatGoMock.mockResolvedValueOnce(reply([1, 'fr', 'x', 'កែ (kê)', 'F1']))
 		const out = await translateNamesBatch(['a'])
