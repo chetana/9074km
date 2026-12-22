@@ -7,7 +7,7 @@ import {
 	MAX_OUTPUT_CEILING, translateBudget, splitIntoChunks,
 	containsForeignScript, containsGluedLatin, cleanKhmer, detectIsChet,
 	pickTranslation, pickSuggestion, termsEchoed, GLOSSARY_LINES, GLOSSARY_KH_LINES,
-	glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped, suspectKhmerIssue,
+	glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped, suspectKhmerIssue, structuralKhmerIssue,
 	type TranslationIssueReason,
 	buildTranslateSystem, buildTranslateUser, coupleContext,
 } from './khmer-guards'
@@ -231,8 +231,10 @@ async function translateWithEscalation(
   const suspect = (t: Translations): TranslationIssueReason | null => suspectKhmerIssue(text, t, isChet)
 
   let light: { t: Translations & { terms: TranslateTerm[] }; engine: 'glm' | 'gemini'; viaFallback?: boolean } | null = null
+  let lightEngine: 'glm' | 'gemini' = 'gemini'
   try {
     light = await attemptTranslate(system, user, text, budget, COUPLE_MODELS, false)
+    lightEngine = light.engine
   } catch (e) {
     console.warn(`[translate] moteur léger échoué (${(e as Error).message}) → escalade Gemini fort`)
   }
@@ -254,7 +256,7 @@ async function translateWithEscalation(
     try {
       const t2 = pickTranslation(await chatGo(`${system}\n\n${GLM_ADAPT}`, user, budget, fb))
       if (termsEchoed(t2, text) && !suspect(t2)) {
-        void logTranslationIssue({ reason, sourceText: text, author, badKh, fixedKh: t2.kh, engine: 'glm' })
+        void logTranslationIssue({ reason, sourceText: text, author, badKh, fixedKh: t2.kh, engine: lightEngine })
         return { fr: t2.fr, en: t2.en, kh: cleanKhmer(t2.kh), lang: t2.lang }
       }
     } catch (e) {
@@ -263,7 +265,16 @@ async function translateWithEscalation(
   }
 
   const strong = await attemptTranslate(system, user, text, budget, STRONG_MODELS, true, false) // throw si échec total → géré par l'appelant
-  if (reason) void logTranslationIssue({ reason, sourceText: text, author, badKh, fixedKh: strong.t.kh, engine: 'glm' })
+  // La sortie de l'escalade forte n'était JAMAIS revérifiée : le 22/12/2026 Gemini fort a renvoyé
+  // un khmer contenant un mot arabe (« حلم ») après un rejet du moteur léger, livré tel quel. Une
+  // corruption structurelle certaine ne sort jamais d'ici : on journalise l'incident et on lève
+  // pour que geminiTranslateAll retente en morceaux puis retombe sur le texte source propre.
+  const strongIssue = structuralKhmerIssue(text, strong.t)
+  if (strongIssue) {
+    void logTranslationIssue({ reason: strongIssue, sourceText: text, author, badKh: strong.t.kh, fixedKh: '', engine: 'gemini' })
+    throw new Error(`sortie forte encore corrompue (${strongIssue})`)
+  }
+  if (reason) void logTranslationIssue({ reason, sourceText: text, author, badKh, fixedKh: strong.t.kh, engine: lightEngine })
   return { fr: strong.t.fr, en: strong.t.en, kh: cleanKhmer(strong.t.kh), lang: strong.t.lang }
 }
 
@@ -365,29 +376,46 @@ export async function geminiSuggest(text: string, authorLang: 'fr' | 'kh', previ
   const user = buildSuggestUser(text, previousMessage)
   const budget = translateBudget(text, 6)
 
-  async function attempt(models: readonly string[], forceGemini: boolean, enforceTerms = true): Promise<GeminiSuggestion & { terms: TranslateTerm[] }> {
-    const raw = forceGemini
-      ? await geminiRequest(system, [{ text: user }], budget, models)
-      : (await callGeminiSystem(system, user, budget, models)).text
+  async function attempt(models: readonly string[], forceGemini: boolean, enforceTerms = true): Promise<{ s: GeminiSuggestion & { terms: TranslateTerm[] }; engine: 'glm' | 'gemini' }> {
+    let raw: string
+    let engine: 'glm' | 'gemini' = 'gemini'
+    if (forceGemini) {
+      raw = await geminiRequest(system, [{ text: user }], budget, models)
+    } else {
+      const r = await callGeminiSystem(system, user, budget, models)
+      raw = r.text
+      engine = r.engine
+    }
     const s = pickSuggestion(raw)
     if (enforceTerms && !termsEchoed(s, text)) throw new Error('terme du glossaire annoncé mais absent du khmer final')
-    return s
+    return { s, engine }
   }
 
   const isChet = authorLang === 'fr'
   let s: GeminiSuggestion & { terms: TranslateTerm[] }
   let badKh = ''
+  let badEngine: 'glm' | 'gemini' = 'gemini'
   let reason: TranslationIssueReason | null = null
   try {
-    s = await attempt(COUPLE_MODELS, false)
+    const first = await attempt(COUPLE_MODELS, false)
+    s = first.s
+    badEngine = first.engine
     // Même chaîne UNIQUE que translateWithEscalation (khmer-guards.ts) : garde-fous renforcés
     // du 02/12/2026 inclus (ratio khmer, sortie trop courte, répétitions, fr==en).
     reason = suspectKhmerIssue(text, s, isChet)
     if (reason) { badKh = s.kh; throw new Error('khmer suspect (script étranger, latin collé, ou glossaire/nombre non respecté)') }
   } catch (e) {
     console.warn(`[suggest] moteur léger échoué ou suspect (${(e as Error).message}) → escalade Gemini fort (bypass GLM)`)
-    s = await attempt(STRONG_MODELS, true, false)
-    if (reason) void logTranslationIssue({ reason, sourceText: text, author, badKh, fixedKh: s.kh, engine: 'glm' })
+    const strong = await attempt(STRONG_MODELS, true, false)
+    // Même règle que translateWithEscalation : la sortie forte n'est jamais livrée si elle porte
+    // encore une corruption structurelle (cas réel du 22/12 : « حلم » arabe dans le khmer).
+    const strongIssue = structuralKhmerIssue(text, strong.s)
+    if (strongIssue) {
+      void logTranslationIssue({ reason: strongIssue, sourceText: text, author, badKh: strong.s.kh, fixedKh: '', engine: 'gemini' })
+      throw new Error(`sortie forte encore corrompue (${strongIssue})`)
+    }
+    s = strong.s
+    if (reason) void logTranslationIssue({ reason, sourceText: text, author, badKh, fixedKh: s.kh, engine: badEngine })
   }
   s.kh = cleanKhmer(s.kh)
   return { corrected: s.corrected, fr: s.fr, en: s.en, kh: s.kh, lang: s.lang, question: s.question, lessons: s.lessons }
@@ -447,8 +475,21 @@ Réponds UNIQUEMENT avec un JSON valide (sans markdown) :
 
   // Longueur du vocal inconnue à l'avance → budget large ; l'auto-retry MAX_TOKENS couvre les longs
   const parts = [{ inlineData: { mimeType, data: audioBase64 } }, { text: prompt }]
+  const corruption = (r: TranscriptionResult): TranslationIssueReason | null =>
+    containsForeignScript(r.kh) || containsForeignScript(r.text) ? 'foreign_script'
+      : containsGluedLatin(r.kh) ? 'glued_latin' : null
   let r = JSON.parse(await geminiRequest('', parts, 2048, COUPLE_MODELS)) as TranscriptionResult // 3.6-flash (khmer le plus naturel)
-  if (containsForeignScript(r.kh) || containsForeignScript(r.text) || containsGluedLatin(r.kh)) r = JSON.parse(await geminiRequest('', parts, 2048, STRONG_MODELS)) as TranscriptionResult
+  if (corruption(r)) {
+    const retry = JSON.parse(await geminiRequest('', parts, 2048, STRONG_MODELS)) as TranscriptionResult
+    const retryIssue = corruption(retry)
+    if (retryIssue) {
+      // Jamais de khmer corrompu renvoyé au chat : le POST /api/chat/messages re-traduira si kh est
+      // vide, mais ici on refuse franchement (même politique que translateWithEscalation).
+      void logTranslationIssue({ reason: retryIssue, sourceText: r.text, author, badKh: retry.kh, fixedKh: '', engine: 'gemini' })
+      throw new Error(`transcription encore corrompue après escalade (${retryIssue})`)
+    }
+    r = retry
+  }
   r.kh = cleanKhmer(r.kh)
   if (/[ក-៿]/.test(r.text)) r.text = cleanKhmer(r.text) // nettoie seulement si le texte transcrit est khmer
   return r

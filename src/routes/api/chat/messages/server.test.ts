@@ -57,6 +57,21 @@ describe('POST /api/chat/messages — coût de traduction', () => {
 		expect(geminiTranslateAllMock).not.toHaveBeenCalled()
 	})
 
+	it('traduction client khmère contenant de l\'arabe : jetée, re-traduite côté serveur, jamais stockée telle quelle', async () => {
+		requireAuthMock.mockResolvedValue({ name: 'Chetana' })
+		geminiTranslateAllMock.mockResolvedValue({ fr: 'Bonjour', en: 'Hello', kh: 'សួស្តី', lang: 'fr' })
+
+		const res = await POST(fakeEvent({ y: '2026', m: '09', d: '22' }, {
+			author: 'Chétana', text: 'Bonjour', fr: 'Bonjour', en: 'Hello', kh: 'សួស្តី حلم', lang: 'fr',
+		}))
+
+		expect(res.status).toBe(200)
+		expect(geminiTranslateAllMock).toHaveBeenCalledTimes(1)
+		const saved = JSON.parse(files.get('chat/2026/09/22.json')!)
+		expect(saved[0].kh).toBe('សួស្តី')
+		expect(saved[0].kh).not.toMatch(/[\u0600-\u06FF]/)
+	})
+
 	it('sans traductions fournies : appelle geminiTranslateAll avec le contexte des derniers messages', async () => {
 		requireAuthMock.mockResolvedValue({ name: 'Chetana' })
 		files.set('chat/2026/09/22.json', JSON.stringify([

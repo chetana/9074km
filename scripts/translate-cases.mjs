@@ -235,6 +235,13 @@ export const REGRESSION_CASES = [
 		text: "tu as attrapé froid aussi ? tu avais le ventilateur sur toi sans couverture ?",
 		check: (kh) => kh.includes('ភួយ'),
 	},
+	{
+		// Incident réel du 22/12/2026 : la sortie forte Gemini a glissé un mot arabe (« حلم ») dans
+		// le khmer. Le cas vérifie qu'aucun script étranger ne sort du pipeline après escalade.
+		name: 'mélange khmer + arabe interdit (garde-fou scripts étrangers étendu)', author: 'Chet',
+		text: "ils vendent du café et des gâteaux au coin de la rue, on ira ensemble ce week-end",
+		check: (kh) => !containsForeignScript(kh) && !containsGluedLatin(kh),
+	},
 ]
 
 // ── protocole pronoms បង/អូន avec contexte BIAISANT (le "20/20" cité dans vertex.ts) ──

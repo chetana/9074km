@@ -46,7 +46,7 @@ vi.mock('./translation-issues', () => ({
 	logTranslationIssue: (issue: unknown) => logTranslationIssueMock(issue),
 }))
 
-import { geminiTranslateAll } from './vertex'
+import { geminiTranslateAll, geminiSuggest } from './vertex'
 
 function fakeGeminiCandidate(json: object) {
 	return JSON.stringify({
@@ -131,6 +131,41 @@ describe('geminiTranslateAll — escalade GLM → Gemini fort', () => {
 
 		expect(result.kh).toBe('បងមិនសូវអីទេ') // jamais le texte source recopié dans le champ khmer
 		expect(result.en).toBe('I feel less sick')
+	})
+
+	it('sortie FORTE corrompue (arabe dans le khmer, incident réel du 22/12) : jamais renvoyée, repli texte source propre + incident journalisé', async () => {
+		// Moteur léger rejeté (latin collé), puis Gemini fort glisse « حلم » dans le khmer.
+		const corrompue = { lang: 'fr', terms: [], en: 'buttons', kh: 'បុortonexus', fr: 'boutons' }
+		const forteArabe = { lang: 'fr', terms: [], en: 'buttons', kh: 'ពួកគេលក់កាហ្វេ حلم នៅខាងក្រោម', fr: 'boutons' }
+		chatGoMock.mockResolvedValue(JSON.stringify(corrompue))
+		vi.spyOn(global, 'fetch').mockImplementation(async (url: any) => {
+			const href = String(url?.url ?? url)
+			if (href.includes('oauth2.googleapis.com')) return new Response(JSON.stringify({ access_token: 'fake-token' }), { status: 200 })
+			return new Response(fakeGeminiCandidate(forteArabe), { status: 200 })
+		})
+
+		const result = await geminiTranslateAll('boutons')
+
+		expect(result.kh).toBe('boutons') // texte source propre, jamais le khmer avec arabe
+		expect(result.kh).not.toMatch(/[\u0600-\u06FF]/)
+		const foreignCall = logTranslationIssueMock.mock.calls.find(c => c[0]?.reason === 'foreign_script')
+		expect(foreignCall?.[0]).toMatchObject({ reason: 'foreign_script', engine: 'gemini', fixedKh: '' })
+	})
+
+	it('suggestion : sortie forte corrompue (arabe) rejetée, jamais renvoyée au client', async () => {
+		chatGoMock.mockResolvedValueOnce(JSON.stringify({
+			lang: 'fr', terms: [], en: 'Hello', kh: 'បុortonexus', fr: 'Bonjour', corrected: 'Bonjour', question: 'Tu voulais dire',
+		}))
+		vi.spyOn(global, 'fetch').mockImplementation(async (url: any) => {
+			const href = String(url?.url ?? url)
+			if (href.includes('oauth2.googleapis.com')) return new Response(JSON.stringify({ access_token: 'fake-token' }), { status: 200 })
+			return new Response(fakeGeminiCandidate({
+				lang: 'fr', terms: [], en: 'Hello', kh: 'សួស្តី حلم បង', fr: 'Bonjour', corrected: 'Bonjour', question: 'Tu voulais dire',
+			}), { status: 200 })
+		})
+
+		await expect(geminiSuggest('Bonjour', 'fr')).rejects.toThrow(/corrompue/)
+		expect(logTranslationIssueMock.mock.calls.some(c => c[0]?.reason === 'foreign_script')).toBe(true)
 	})
 })
 

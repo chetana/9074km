@@ -5,7 +5,7 @@ import {
 	pickTranslation, pickSuggestion, termsEchoed, splitIntoChunks, translateBudget,
 	glossaryEchoed, numbersPreserved, tendernessAdded, pronounSwapped,
 	khmerRatioTooLow, khmerTooShort, khmerRepetition, looksTruncatedJson, frEnIdentical,
-	suspectKhmerIssue,
+	suspectKhmerIssue, structuralKhmerIssue, maskForeignScript,
 	buildTranslateSystem, buildBatchTranslateSystem, buildBatchTranslateUser, pickBatchTranslations,
 	buildTranslateUser,
 } from './khmer-guards'
@@ -22,11 +22,29 @@ describe('containsForeignScript', () => {
 		expect(containsForeignScript('Привет')).toBe(true)
 		expect(containsForeignScript('שלום')).toBe(true)
 	})
+	it('détecte un mélange khmer + arabe (incident réel du 22/12/2026 : « حلم » dans le khmer)', () => {
+		expect(containsForeignScript('សួស្តី حلم បងស្រលាញ់អូន')).toBe(true)
+		// toutes les plages arabes demandées, pas seulement l'arabe de base U+0600–06FF
+		for (const cp of [0x062D, 0x0660, 0x0700, 0x0750, 0x0780, 0x0870, 0x08A0, 0xFB50, 0xFE70]) {
+			expect(containsForeignScript(`ខ្មែរ ${String.fromCodePoint(cp)}`)).toBe(true)
+		}
+	})
 	it('laisse passer du khmer pur, du latin, des chiffres, de la ponctuation et des emoji', () => {
 		expect(containsForeignScript('អូនស្រលាញ់បង 😘 12€ !')).toBe(false)
+		// diacritiques khmers empilés, noms latins, chiffres khmers, ponctuation française, emoji
+		expect(containsForeignScript('សួស្តីបង iPhone 15, ២០ នាទី « ok » 😘')).toBe(false)
 	})
 	it('gère undefined sans planter', () => {
 		expect(containsForeignScript(undefined)).toBe(false)
+	})
+})
+
+describe('maskForeignScript — journal translation-issues expurgé', () => {
+	it('remplace les runs de script étranger par un marqueur sans toucher au khmer ni au français', () => {
+		expect(maskForeignScript('ពួកគេលក់កាហ្វេ حلم នៅខាងក្រោម'))
+			.toBe('ពួកគេលក់កាហ្វេ [script étranger] នៅខាងក្រោម')
+		expect(maskForeignScript('សួស្តី 😘 12€ !')).toBe('សួស្តី 😘 12€ !')
+		expect(maskForeignScript(undefined)).toBe('')
 	})
 })
 
@@ -441,6 +459,11 @@ describe('suspectKhmerIssue — chaîne de décision unique (prod vertex.ts + é
 		expect(suspectKhmerIssue('Bonjour ma chérie, je suis rentré vers 22h et je pars au travail tôt demain', {
 			kh: 'បាទ អូន។', fr: 'Bonjour', en: 'Hello',
 		}, true)).toBe('too_short')
+	})
+	it('un mélange khmer + arabe est une corruption structurelle (jamais masquée par une heuristique de sens)', () => {
+		const t = { kh: 'ពួកគេលក់កាហ្វេ حلم នៅខាងក្រោម', fr: 'Ils vendent du café', en: 'They sell coffee' }
+		expect(structuralKhmerIssue('Ils vendent du café', t)).toBe('foreign_script')
+		expect(suspectKhmerIssue('Ils vendent du café', t, true)).toBe('foreign_script')
 	})
 })
 

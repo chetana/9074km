@@ -4,7 +4,7 @@
 // Relu périodiquement via un skill dédié qui propose des ajouts au lexique (GLM_ADAPT / vertex.ts)
 // — validés par Chetana avant merge, jamais appliqués automatiquement.
 import { getGcsBucket } from './gcs'
-import { type TranslationIssueReason } from './khmer-guards'
+import { type TranslationIssueReason, maskForeignScript } from './khmer-guards'
 
 export interface TranslationIssue {
 	// glossary_miss/number_drift ajoutés le 24/09/2026 : glossaryEchoed/numbersPreserved lisent la
@@ -29,7 +29,15 @@ export async function logTranslationIssue(issue: TranslationIssue): Promise<void
 		const d = String(now.getDate()).padStart(2, '0')
 		const key = `translation-issues/${y}/${m}/${d}/${now.getTime()}-${Math.random().toString(36).slice(2, 8)}.json`
 		const bucket = getGcsBucket()
-		await bucket.file(key).save(JSON.stringify({ ts: now.toISOString(), ...issue }, null, 2), { contentType: 'application/json' })
+		// Journal expurgé : aucun caractère de script étranger (arabe, thaï…) n'est écrit sur S3 ;
+		// les runs fautifs deviennent un marqueur, le khmer/français utile à la revue du lexique reste.
+		const redacted = {
+			...issue,
+			sourceText: maskForeignScript(issue.sourceText),
+			badKh: maskForeignScript(issue.badKh),
+			fixedKh: maskForeignScript(issue.fixedKh),
+		}
+		await bucket.file(key).save(JSON.stringify({ ts: now.toISOString(), ...redacted }, null, 2), { contentType: 'application/json' })
 	} catch (e) {
 		// Best-effort : un échec de log ne doit jamais casser la traduction elle-même.
 		console.warn(`[translation-issues] échec de journalisation (${(e as Error).message})`)

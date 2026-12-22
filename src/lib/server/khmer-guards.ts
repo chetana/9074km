@@ -41,13 +41,25 @@ export function splitIntoChunks(text: string, maxLen: number): string[] {
 
 // Le khmer et le thaï se ressemblent : les petits modèles glissent parfois vers le thaï.
 // Scripts qui n'ont RIEN à faire dans un texte khmer et déclenchent un re-roll sur le modèle fort.
-// Couvre : thaï, indien (devanagari/bengali/tamoul), chinois+japonais (CJK+kana), coréen (hangul),
-// arabe, cyrillique, hébreu. Le khmer (U+1780–17FF), le latin, les chiffres, la ponctuation et les
-// emoji restent autorisés.
+// Couvre : thaï/lao, indien (devanagari/bengali/tamoul), chinois+japonais (CJK+kana), coréen
+// (hangul), cyrillique, hébreu, et TOUTES les plages arabes (arabe de base U+0600–06FF, syriaque
+// U+0700–074F, arabe supplémentaire U+0750–077F, thaana U+0780–07BF, nko/samaritain/mandaïque,
+// arabe étendu-B U+0870–089F, arabe étendu-A U+08A0–08FF, formes de présentation A/B
+// U+FB50–FDFF et U+FE70–FEFF). Incident réel du 22/12/2026 : un « حلم » (U+062D U+0644 U+0645)
+// est passé dans le khmer de la sortie forte Gemini, et une plage non couverte (0750/08A0/FB50/
+// FE70) aurait échappé au garde-fou même sur le moteur léger. Le khmer (U+1780–17FF), le latin,
+// les chiffres, la ponctuation et les emoji restent autorisés.
 export const FOREIGN_SCRIPT =
-	/[฀-๿ऀ-ॿঀ-৿஀-௿一-鿿㐀-䶿぀-ヿ가-힯ᄀ-ᇿ؀-ۿЀ-ӿ֐-׿]/
+	/[\u0E00-\u0EFF\u0900-\u097F\u0980-\u09FF\u0B80-\u0BFF\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u30FF\uAC00-\uD7AF\u1100-\u11FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u0780-\u07BF\u07C0-\u07FF\u0800-\u083F\u0840-\u085F\u0860-\u086F\u0870-\u089F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/
 export function containsForeignScript(s?: string): boolean {
 	return FOREIGN_SCRIPT.test(s ?? '')
+}
+
+// Expurge les scripts étrangers d'un texte destiné au journal translation-issues : un run de
+// caractères étrangers devient un marqueur lisible, le reste (khmer, français, contexte) reste
+// intact pour la revue du lexique. Jamais de caractère arabe/thaï/etc. dans le journal.
+export function maskForeignScript(s?: string): string {
+	return (s ?? '').replace(new RegExp(`${FOREIGN_SCRIPT.source}+`, 'g'), '[script étranger]')
 }
 
 // Corruption détectée le 22/09/2026 sur "boutons" → "បុortonexus" : du latin collé
@@ -161,12 +173,13 @@ export type TranslationIssueReason =
 	| 'foreign_script' | 'glued_latin' | 'khmer_ratio' | 'too_short' | 'repetition'
 	| 'fr_en_identical' | 'glossary_miss' | 'number_drift' | 'tenderness_added' | 'pronoun_swapped'
 
-// Chaîne de décision unique « sortie khmère suspecte ? » (null = rien de suspect) — les contrôles
-// structurels les plus durs (corruption certaine) d'abord, les heuristiques de sens ensuite.
-// Partagée par les 2 sites prod (translateWithEscalation, geminiSuggest) et l'éval : avant, chaque
-// site recopiait la chaîne — deux copies qui divergent silencieusement à chaque garde-fou ajouté.
-export function suspectKhmerIssue(
-	sourceText: string, t: { kh: string; fr: string; en: string }, isChet: boolean | null
+// Contrôles STRUCTURELS (corruption certaine, déterministe) — utilisés sur la tentative légère
+// (via suspectKhmerIssue) ET sur la sortie de l'escalade forte : le 22/12/2026, Gemini fort a
+// renvoyé un khmer contenant « حلم » (arabe) après un rejet de GLM, et cette sortie n'était
+// jamais revérifiée (elle partait telle quelle vers le client). Une corruption structurelle ne
+// doit JAMAIS être livrée, même par le dernier moteur.
+export function structuralKhmerIssue(
+	sourceText: string, t: { kh: string; fr: string; en: string }
 ): TranslationIssueReason | null {
 	return containsForeignScript(t.kh) ? 'foreign_script'
 		: containsGluedLatin(t.kh) ? 'glued_latin'
@@ -174,11 +187,22 @@ export function suspectKhmerIssue(
 		: khmerTooShort(sourceText, t.kh) ? 'too_short'
 		: khmerRepetition(t.kh) ? 'repetition'
 		: frEnIdentical(sourceText, t.fr, t.en) ? 'fr_en_identical'
-		: !glossaryEchoed(sourceText, t, isChet) ? 'glossary_miss'
-		: !numbersPreserved(sourceText, t.kh) ? 'number_drift'
-		: tendernessAdded(sourceText, t) ? 'tenderness_added'
-		: pronounSwapped(sourceText, t.kh, isChet) ? 'pronoun_swapped'
 		: null
+}
+
+// Chaîne de décision unique « sortie khmère suspecte ? » (null = rien de suspect) — les contrôles
+// structurels les plus durs (corruption certaine) d'abord, les heuristiques de sens ensuite.
+// Partagée par les 2 sites prod (translateWithEscalation, geminiSuggest) et l'éval : avant, chaque
+// site recopiait la chaîne — deux copies qui divergent silencieusement à chaque garde-fou ajouté.
+export function suspectKhmerIssue(
+	sourceText: string, t: { kh: string; fr: string; en: string }, isChet: boolean | null
+): TranslationIssueReason | null {
+	return structuralKhmerIssue(sourceText, t)
+		?? (!glossaryEchoed(sourceText, t, isChet) ? 'glossary_miss'
+			: !numbersPreserved(sourceText, t.kh) ? 'number_drift'
+			: tendernessAdded(sourceText, t) ? 'tenderness_added'
+			: pronounSwapped(sourceText, t.kh, isChet) ? 'pronoun_swapped'
+			: null)
 }
 
 // Retire les gloses de romanisation latine insérées à tort dans le khmer (ex "កែ (kê)" → "កែ").

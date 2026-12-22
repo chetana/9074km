@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types'
 import { requireAuth } from '$lib/server/auth'
 import { getGcsBucket } from '$lib/server/gcs'
 import { geminiTranslateAll } from '$lib/server/vertex'
+import { containsForeignScript, containsGluedLatin } from '$lib/server/khmer-guards'
 import { sendPushToOthers } from '$lib/server/push'
 
 interface ChatMessage {
@@ -58,6 +59,13 @@ export const POST: RequestHandler = async (event) => {
     if (e?.code !== 404) throw error(502, 'Failed to read messages')
   }
 
+  // Une traduction khmère fournie par le client (suggestion/ChatBubble en cache) n'est jamais
+  // crue sur parole : si elle contient un script étranger (arabe…) ou du latin collé, on la jette
+  // et le serveur retraduit — sinon un mauvais khmer de suggestion serait stocké tel quel.
+  if (kh && (containsForeignScript(kh) || containsGluedLatin(kh))) {
+    console.warn('[chat] traduction client khmère corrompue (script étranger/latin collé) — re-traduction serveur')
+    kh = ''
+  }
   if (text.trim().length >= 2 && (!fr || !en || !kh)) {
     // Contexte : les derniers messages avec leur auteur (désambiguïse sujet/genre/pronoms)
     const recentContext = messages.slice(-4).map((m: any) => `${m.author ?? '?'}: ${m.text ?? ''}`).join('\n') || undefined
