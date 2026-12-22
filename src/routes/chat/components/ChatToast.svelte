@@ -29,6 +29,12 @@
 		animation: fade-toast 2s ease forwards;
 		z-index: 10;
 		white-space: nowrap;
+		max-width: calc(100vw - 2rem);
+	}
+	.toast.error {
+		white-space: normal;
+		text-align: center;
+		line-height: var(--lh-kh, 1.4);
 	}
 	.toast.copy {
 		background: var(--accent);

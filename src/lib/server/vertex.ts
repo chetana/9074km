@@ -393,37 +393,6 @@ export async function geminiSuggest(text: string, authorLang: 'fr' | 'kh', previ
   return { corrected: s.corrected, fr: s.fr, en: s.en, kh: s.kh, lang: s.lang, question: s.question, lessons: s.lessons }
 }
 
-export async function geminiTts(text: string, lang: 'fr' | 'kh'): Promise<string> {
-  const token = await getAccessToken()
-  const project = env.VERTEX_PROJECT_ID ?? 'cykt-399216'
-  const location = env.VERTEX_LOCATION ?? 'us-central1'
-  // GA depuis la préversion "gemini-2.5-flash-preview-tts", retirée du catalogue Vertex (constaté
-  // le 24/09/2026 : répondait encore en us-central1 mais plus listée, coupure possible sans préavis).
-  const model = 'gemini-2.5-flash-tts'
-  const endpoint = `https://${location}-aiplatform.googleapis.com/v1/projects/${project}/locations/${location}/publishers/google/models/${model}:generateContent`
-
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: `Say this in ${lang === 'kh' ? 'Khmer' : 'French'}: ${text}` }] }],
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: lang === 'kh' ? 'Kore' : 'Zephyr' } } },
-      },
-    }),
-  })
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as any
-    throw new Error(`TTS ${res.status}: ${err?.error?.message ?? 'unknown'}`)
-  }
-  const data = await res.json() as any
-  const base64 = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data
-  if (!base64) throw new Error('No audio data returned')
-  return base64 as string
-}
-
 export interface TranscriptionResult { text: string; fr: string; en: string; kh: string }
 
 export async function geminiTranscribeAndTranslate(audioBase64: string, mimeType: string, author?: string, previousMessage?: string): Promise<TranscriptionResult> {

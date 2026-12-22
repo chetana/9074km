@@ -22,6 +22,7 @@
 		onReact: (emoji: string) => void;
 		onCopy: () => void;
 		onSpeak: (lang: 'fr' | 'en' | 'kh') => void;
+		speakingLang?: 'fr' | 'en' | 'kh' | null;
 		onDelete: () => void;
 		fmtTime: (ts: string) => string;
 		fmtTimeKH: (ts: string) => string;
@@ -32,6 +33,7 @@
 		msg, isMine, isSelected, isPending, isSpeaking, userLang, imageUrl,
 		isFirstInGroup, isLastInGroup, reactionEmojis, reacted,
 		onSelect, onDeselect, onReact, onCopy, onSpeak, onDelete,
+		speakingLang = null,
 		fmtTime, fmtTimeKH, isChet
 	}: Props = $props();
 
@@ -63,7 +65,7 @@
 	}
 </script>
 
-<div class="bubble-wrapper" class:mine={isMine} class:is-pending={isPending || isSpeaking}>
+<div class="bubble-wrapper" class:mine={isMine} class:is-pending={isPending} class:is-speaking={isSpeaking}>
 	{#if !isMine && isFirstInGroup}
 		<span class="author-label">{msg.author}</span>
 	{/if}
@@ -142,6 +144,7 @@
 				{userLang}
 				{onReact}
 				{onSpeak}
+				{speakingLang}
 				{onCopy}
 				onDelete={() => { onDelete(); onDeselect(); }}
 				onClose={onDeselect}
@@ -159,6 +162,11 @@
 	.bubble-wrapper.mine { align-items: flex-end; }
 	.bubble-wrapper:not(.mine) { align-items: flex-start; }
 
+	/* Lecture vocale : état visuel sobre (le loader « Lecture... » suffit), sans animation
+	   infinie ni pointer-events:none — le menu Arrêter doit rester cliquable pendant la lecture. */
+	.bubble-wrapper.is-speaking {
+		opacity: 0.92;
+	}
 	.bubble-wrapper.is-pending {
 		opacity: 0.7;
 		filter: grayscale(0.2);

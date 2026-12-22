@@ -6,7 +6,7 @@
 		signUpload, uploadFile, signDownload, invalidateListCache,
 		fetchLessons, type ChatMessage, type GeminiSuggestion, type LessonEntry, type LessonItem
 	} from '$lib/api';
-	import { getAudioCache, setAudioCache } from '$lib/audioCache';
+	import { createSpeechPlayer, unavailableMessage, type SpeechLang, type SynthLike, type UtteranceLike } from '$lib/tts';
 	import { unreadCount } from '$lib/unreadStore';
 	import { getCachedMessages, getCachedXp, setCachedXp } from '$lib/localCache';
 	import { createSWR } from '$lib/swr.svelte';
@@ -78,7 +78,8 @@
 	let showLessons = $state(false);
 	let showFlashcards = $state(false);
 	let speakingMsgId = $state<string | null>(null); // suivi du message en cours de lecture
-	let audioCtx: AudioContext | null = null;
+	let speakingLang = $state<SpeechLang | null>(null); // langue lue (pour bouton Stop/aria-pressed)
+	let speechPlayer: ReturnType<typeof createSpeechPlayer> | null = null;
 	let lessons = $state<LessonEntry[]>([]);
 	let lessonsLoading = $state(false);
 	let pendingLessons = $state<LessonItem[]>([]);
@@ -111,9 +112,9 @@
 		viewDate.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
 	);
 
-	// --- Date Navigation ---
-	function prevDay() { viewOffset--; }
-	function nextDay() { if (!isToday) viewOffset++; }
+	// ── Date Navigation ───────────────────────────────────────────────────
+	function prevDay() { speechPlayer?.cancel(); viewOffset--; }
+	function nextDay() { if (!isToday) { speechPlayer?.cancel(); viewOffset++; } }
 
 	// ── Chargement réactions ──────────────────────────────────────────────
 	$effect(() => {
@@ -217,14 +218,17 @@
 		supportsNotif = 'Notification' in window && 'serviceWorker' in navigator;
 		if (supportsNotif) notifPerm = Notification.permission;
 		const resetUnread = () => { unreadCount.set(0); };
+		const onHide = () => { if (document.hidden) speechPlayer?.cancel(); };
 		document.addEventListener('visibilitychange', resetUnread);
+		document.addEventListener('visibilitychange', onHide);
 		window.addEventListener('focus', resetUnread);
 		return () => {
 			document.removeEventListener('visibilitychange', resetUnread);
+			document.removeEventListener('visibilitychange', onHide);
 			window.removeEventListener('focus', resetUnread);
 		};
 	});
-	onDestroy(() => { stopRecording(); });
+	onDestroy(() => { speechPlayer?.cancel(); stopRecording(); });
 
 	// ── Suggestion Gemini (debounce : 5s après un mot / 7s en plein mot) ──
 	let debounceTimer: ReturnType<typeof setTimeout>;
@@ -335,6 +339,8 @@
 	}
 
 	async function selectMsg(id: string) {
+		// Ouvrir le menu d'un autre message coupe la lecture en cours (même message : garde pour Stop).
+		if (speakingMsgId && speakingMsgId !== id) speechPlayer?.cancel();
 		selectedMsg = selectedMsg === id ? null : id;
 	}
 
@@ -375,32 +381,27 @@
 		errorToastTimer = setTimeout(() => { errorToast = null; }, 3000);
 	}
 
-	// Web Audio API — déverrouillé une fois par geste utilisateur, fonctionne sur iOS Safari
-	// après un await (contrairement à new Audio().play() qui perd le contexte de geste)
-	function ensureAudioCtx() {
-		if (!audioCtx) audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-		if (audioCtx.state === 'suspended') audioCtx.resume();
-	}
-
-	function playBase64Pcm(b64: string): Promise<void> {
-		ensureAudioCtx();
-		const ctx = audioCtx!;
-		const raw = atob(b64);
-		const samples = Math.floor(raw.length / 2);
-		const buffer = ctx.createBuffer(1, samples, 24000);
-		const ch = buffer.getChannelData(0);
-		for (let i = 0; i < samples; i++) {
-			let v = raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8);
-			if (v >= 32768) v -= 65536;
-			ch[i] = v / 32768;
-		}
-		return new Promise((res, rej) => {
-			const src = ctx.createBufferSource();
-			src.buffer = buffer;
-			src.connect(ctx.destination);
-			src.onended = () => res();
-			src.start(0);
+	// Synthèse vocale côté appareil (Web Speech API) — plus aucun appel serveur/Gemini TTS.
+	function getSpeechPlayer() {
+		if (speechPlayer) return speechPlayer;
+		const synth = typeof window !== 'undefined' && 'speechSynthesis' in window
+			? window.speechSynthesis as unknown as SynthLike
+			: undefined;
+		speechPlayer = createSpeechPlayer(synth, (t) => new SpeechSynthesisUtterance(t) as unknown as UtteranceLike, {
+			onState: ({ status, lang }) => {
+				if (status === 'speaking') return;
+				speakingMsgId = null;
+				speakingLang = null;
+				if (status === 'unavailable') {
+					showError(unavailableMessage(lang ?? 'fr', userLang));
+				} else if (status === 'unsupported') {
+					showError(unavailableMessage(lang ?? 'fr', userLang));
+				} else if (status === 'error') {
+					showError(userLang === 'kh' ? '❌ ការអានបានបរាជ័យ' : '❌ Lecture vocale impossible');
+				}
+			},
 		});
+		return speechPlayer;
 	}
 
 	async function speakSelected(lang: 'fr' | 'en' | 'kh') {
@@ -408,46 +409,21 @@
 		if (!msg) return;
 		const textMap = { fr: msg.fr || msg.text, en: msg.en || msg.text, kh: msg.kh || msg.text };
 		const text = textMap[lang];
-		if (!text) { selectedMsg = null; return; }
-		
-		const currentId = msg.id;
 		selectedMsg = null;
+		if (!text) return;
 
-		// Cache hit → lecture instantanée
-		const cached = getAudioCache(text, lang);
-		if (cached) { await playBase64Pcm(cached).catch(() => {}); return; }
-
-		// Déverrouille l'AudioContext iOS dans le contexte du geste utilisateur (avant le await)
-		ensureAudioCtx();
-
-		// Gemini TTS via serveur
-		speakingMsgId = currentId;
-		try {
-			const res = await fetch('/api/chat/speak', {
-				method: 'POST',
-				credentials: 'include',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ text, lang }),
-			});
-			if (!res.ok) throw new Error('TTS failed');
-			const { audio } = await res.json() as { audio: string };
-			if (!audio) throw new Error('No audio');
-			setAudioCache(text, lang, audio);
-			await playBase64Pcm(audio).catch(() => {});
-		} catch {
-			// Fallback voix synthétique du navigateur (FR/EN seulement — pas de voix KH sur iOS)
-			if (!('speechSynthesis' in window)) return;
-			if (lang === 'kh') {
-				showError(userLang === 'kh' ? '🔇 គ្មានសម្លេងខ្មែរនៅលើឧបករណ៍នេះ' : '🔇 Voix khmer indisponible sur cet appareil');
-				return;
-			}
-			speechSynthesis.cancel();
-			const utt = new SpeechSynthesisUtterance(text);
-			utt.lang = { fr: 'fr-FR', en: 'en-US', kh: 'km-KH' }[lang];
-			speechSynthesis.speak(utt);
-		} finally {
-			speakingMsgId = null;
+		const player = getSpeechPlayer();
+		// Re-tap sur la langue en cours de lecture = Stop.
+		if (speakingMsgId === msg.id && speakingLang === lang) {
+			player.cancel();
+			return;
 		}
+		player.cancel();
+		speakingMsgId = msg.id;
+		speakingLang = lang;
+		// Gestes utilisateur : le premier `speak` part directement dans le handler de clic
+		// (Safari/iOS exige cette activation pour autoriser la synthèse).
+		void player.speak(text, lang);
 	}
 
 	function formatMsgForCopy(msg: ChatMessage): string {
@@ -857,6 +833,7 @@
 								onReact={(emoji) => { toggleReaction(msg.id, emoji); selectedMsg = null; }}
 								onCopy={copySelected}
 								onSpeak={speakSelected}
+								speakingLang={speakingMsgId === msg.id ? speakingLang : null}
 								onDelete={deleteSelected}
 								{fmtTime}
 								{fmtTimeKH}

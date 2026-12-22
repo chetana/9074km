@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Volume2, Copy, Trash2 } from 'lucide-svelte';
+	import { Volume2, Square, Copy, Trash2 } from 'lucide-svelte';
 	import LangTag from '$lib/LangTag.svelte';
 
 	// Menu contextuel unique au tap — remplace la colonne de 6 boutons + la rangée de
@@ -14,11 +14,12 @@
 		userLang: 'fr' | 'kh';
 		onReact: (emoji: string) => void;
 		onSpeak: (lang: 'fr' | 'en' | 'kh') => void;
+		speakingLang?: 'fr' | 'en' | 'kh' | null;
 		onCopy: () => void;
 		onDelete: () => void;
 		onClose: () => void;
 	}
-	let { align, emojis, reacted, canDelete, userLang, onReact, onSpeak, onCopy, onDelete, onClose }: Props = $props();
+	let { align, emojis, reacted, canDelete, userLang, onReact, onSpeak, onCopy, onDelete, onClose, speakingLang = null }: Props = $props();
 
 	// Sur le côté de la bulle (retour demandé par Chetana le 24/09/2026, comme l'ancienne colonne
 	// d'actions) mais en surimpression : la bulle ne rétrécit plus pendant la sélection. Si le menu
@@ -82,11 +83,19 @@
 		{/each}
 	</div>
 	<div class="menu-listen">
-		<span class="menu-listen-label"><Volume2 size={16} /> <span lang={userLang === 'kh' ? 'km' : 'fr'}>{userLang === 'kh' ? 'ស្តាប់' : 'Écouter'}</span></span>
+		<span class="menu-listen-label">
+			{#if speakingLang}
+				<Square size={16} />
+				<span lang={userLang === 'kh' ? 'km' : 'fr'}>{userLang === 'kh' ? 'ឈប់' : 'Arrêter'}</span>
+			{:else}
+				<Volume2 size={16} />
+				<span lang={userLang === 'kh' ? 'km' : 'fr'}>{userLang === 'kh' ? 'ស្តាប់' : 'Écouter'}</span>
+			{/if}
+		</span>
 		<div class="menu-listen-langs">
-			<button class="menu-lang-btn" type="button" onclick={() => onSpeak('fr')}><LangTag lang="fr" /></button>
-			<button class="menu-lang-btn" type="button" onclick={() => onSpeak('en')}><LangTag lang="en" /></button>
-			<button class="menu-lang-btn" type="button" onclick={() => onSpeak('kh')}><LangTag lang="kh" /></button>
+			<button class="menu-lang-btn" class:active={speakingLang === 'fr'} aria-pressed={speakingLang === 'fr'} type="button" aria-label="Écouter en français" onclick={() => onSpeak('fr')}><LangTag lang="fr" /></button>
+			<button class="menu-lang-btn" class:active={speakingLang === 'en'} aria-pressed={speakingLang === 'en'} type="button" aria-label="Listen in English" onclick={() => onSpeak('en')}><LangTag lang="en" /></button>
+			<button class="menu-lang-btn" class:active={speakingLang === 'kh'} aria-pressed={speakingLang === 'kh'} type="button" aria-label="ស្តាប់ជាភាសាខ្មែរ" onclick={() => onSpeak('kh')}><LangTag lang="kh" /></button>
 		</div>
 	</div>
 	<button class="menu-item" type="button" role="menuitem" onclick={onCopy}>
@@ -173,5 +182,6 @@
 		background: var(--raised);
 		transition: background 0.15s ease;
 	}
-	.menu-lang-btn:hover { background: var(--accent-tint, color-mix(in srgb, var(--accent) 14%, transparent)); }
+	.menu-lang-btn:hover,
+	.menu-lang-btn.active { background: var(--accent-tint, color-mix(in srgb, var(--accent) 14%, transparent)); border-color: var(--accent-deep); }
 </style>

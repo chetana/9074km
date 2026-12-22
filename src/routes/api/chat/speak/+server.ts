@@ -1,21 +1,18 @@
-import { json, error } from '@sveltejs/kit'
+import { json } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
-import { requireAuth } from '$lib/server/auth'
-import { geminiTts } from '$lib/server/vertex'
-import { ttsCacheKey, getCachedTts, putCachedTts } from '$lib/server/tts-cache'
 
-export const POST: RequestHandler = async (event) => {
-  const { request } = event
-  await requireAuth(event)
-  const { text, lang } = await request.json() as { text: string; lang: 'fr' | 'kh' | 'en' }
-  if (!text || !lang) throw error(400, 'text and lang required')
-  // English → Zephyr (French voice), Khmer → Kore
-  const ttsLang: 'fr' | 'kh' = lang === 'kh' ? 'kh' : 'fr'
-  // Cache S3 partagé : même texte+voix = une seule génération Gemini pour tous les appareils.
-  const key = ttsCacheKey(text, ttsLang)
-  const hit = await getCachedTts(key)
-  if (hit) return json({ audio: hit })
-  const audio = await geminiTts(text, ttsLang)
-  void putCachedTts(key, audio)
-  return json({ audio })
+// La voix est désormais synthétisée sur l'appareil (Web Speech API `speechSynthesis`) :
+// plus aucun appel Gemini TTS / Vertex ni cache audio S3. Le endpoint reste en 410 Gone
+// avec un corps explicite pour les anciennes PWA en cache (au lieu d'un 404 muet).
+function gone() {
+	return json(
+		{
+			error: 'gone',
+			message: 'TTS serveur désactivé : la lecture utilise les voix système de l\'appareil.',
+		},
+		{ status: 410 }
+	)
 }
+
+export const POST: RequestHandler = async () => gone()
+export const GET: RequestHandler = async () => gone()

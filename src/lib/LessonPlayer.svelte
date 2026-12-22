@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, onDestroy } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
 	import { X } from 'lucide-svelte';
-	import { getAudioCache, setAudioCache } from '$lib/audioCache';
+	import { createSpeechPlayer, type SynthLike, type UtteranceLike } from '$lib/tts';
 	import {
 		type Lesson, type Exercise, sameSentence, normalizeAnswer, shuffle,
 	} from '$lib/exercises';
@@ -38,71 +38,26 @@
 	const total = $derived(lesson?.exercises.length ?? 0);
 	const playPct = $derived(total > 0 ? (idx / total) * 100 : 0);
 
-	// ── Audio (PCM 24kHz, identique au chat) ──────────────────────────────────
-	let audioCtx: AudioContext | null = null;
+	// ── Audio : voix système du téléphone (Web Speech API), zéro appel réseau ──
 	let playing = $state(false);
-	function ensureAudioCtx() {
-		if (!audioCtx) audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-		if (audioCtx.state === 'suspended') audioCtx.resume();
-		// iOS 17+ : route l'audio Web Audio sur le canal "média" et non "sonnerie",
-		// sinon le bouton silence physique de l'iPhone coupe TOUT le son sans erreur.
-		try {
-			const ns = navigator as any;
-			if (ns.audioSession && ns.audioSession.type !== 'playback') ns.audioSession.type = 'playback';
-		} catch { /* API expérimentale, absente ailleurs */ }
-	}
-	// iOS Safari : débloque l'AudioContext dans le contexte d'un geste utilisateur en
-	// jouant un buffer silencieux. Sans ça, toute lecture hors-geste (auto-play) est bloquée.
-	function unlockAudio() {
-		ensureAudioCtx();
-		const ctx = audioCtx;
-		if (!ctx) return;
-		try {
-			const buf = ctx.createBuffer(1, 1, 22050);
-			const src = ctx.createBufferSource();
-			src.buffer = buf;
-			src.connect(ctx.destination);
-			src.start(0);
-		} catch { /* ignore */ }
-	}
-	function playBase64Pcm(b64: string): Promise<void> {
-		ensureAudioCtx();
-		const ctx = audioCtx!;
-		const raw = atob(b64);
-		const samples = Math.floor(raw.length / 2);
-		const buffer = ctx.createBuffer(1, samples, 24000);
-		const ch = buffer.getChannelData(0);
-		for (let i = 0; i < samples; i++) {
-			let v = raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8);
-			if (v >= 32768) v -= 65536;
-			ch[i] = v / 32768;
-		}
-		return new Promise((res) => {
-			const src = ctx.createBufferSource();
-			src.buffer = buffer;
-			src.connect(ctx.destination);
-			src.onended = () => res();
-			src.start(0);
+	let speechPlayer: ReturnType<typeof createSpeechPlayer> | null = null;
+	function getSpeechPlayer() {
+		if (speechPlayer) return speechPlayer;
+		const synth = typeof window !== 'undefined' && 'speechSynthesis' in window
+			? window.speechSynthesis as unknown as SynthLike
+			: undefined;
+		speechPlayer = createSpeechPlayer(synth, (t) => new SpeechSynthesisUtterance(t) as unknown as UtteranceLike, {
+			onState: ({ status }) => { playing = status === 'speaking'; },
 		});
+		return speechPlayer;
 	}
-	async function speakFr(text: string) {
-		if (!text || playing) return;
-		ensureAudioCtx();
-		playing = true;
-		try {
-			const cached = getAudioCache(text, 'fr');
-			if (cached) { await playBase64Pcm(cached).catch(() => {}); return; }
-			const res = await fetch('/api/chat/speak', {
-				method: 'POST', credentials: 'include',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ text, lang: 'fr' }),
-			});
-			if (!res.ok) throw new Error('TTS failed');
-			const { audio } = await res.json() as { audio: string };
-			if (audio) { setAudioCache(text, 'fr', audio); await playBase64Pcm(audio).catch(() => {}); }
-		} catch { /* silencieux */ }
-		finally { playing = false; }
+	function speakFr(text: string) {
+		if (!text) return;
+		const player = getSpeechPlayer();
+		if (playing) { player.cancel(); return; }
+		void player.speak(text, 'fr');
 	}
+	onDestroy(() => { speechPlayer?.cancel(); });
 
 	// ── Chargement ─────────────────────────────────────────────────────────────
 	onMount(async () => {
@@ -119,10 +74,11 @@
 	});
 
 	function startPlay() {
-		unlockAudio();   // geste utilisateur "Commencer" → débloque l'audio iOS pour toute la leçon
 		phase = 'play';
 		idx = 0;
 		prepareExercise();
+		// Auto-lecture du premier exercice d'écoute dans le geste utilisateur (iOS).
+		if (ex?.type === 'listen') speakFr((ex as any).audio);
 	}
 
 	function prepareExercise() {
@@ -135,11 +91,12 @@
 		} else {
 			orderTokens = [];
 		}
-		// Auto-lecture pour l'écoute — seulement si le contexte audio est déjà débloqué
-		// (sinon iOS bloque ; l'utilisateur peut toujours taper le bouton 🔊).
-		if (ex?.type === 'listen') {
+		// Auto-lecture des exercices d'écoute suivants : tentative silencieuse (autorisée par
+		// Chrome Android, parfois bloquée par Safari sans geste — le bouton 🔊 reste dispo).
+		if (ex?.type === 'listen' && phase === 'play' && idx > 0) {
+			speechPlayer?.cancel();
 			setTimeout(() => {
-				if (ex && audioCtx?.state === 'running') speakFr((ex as any).audio);
+				if (phase === 'play' && ex?.type === 'listen') speakFr((ex as any).audio);
 			}, 350);
 		}
 	}
@@ -189,6 +146,7 @@
 	}
 
 	function next() {
+		speechPlayer?.cancel();
 		if (idx + 1 >= total) { finish(); return; }
 		idx++;
 		prepareExercise();
