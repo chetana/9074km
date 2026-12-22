@@ -3,6 +3,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { X } from 'lucide-svelte';
 	import { createSpeechPlayer, type SynthLike, type UtteranceLike } from '$lib/tts';
+	import { createBrowserLocalTts } from '$lib/tts-local';
 	import {
 		type Lesson, type Exercise, sameSentence, normalizeAnswer, shuffle,
 	} from '$lib/exercises';
@@ -47,6 +48,7 @@
 			? window.speechSynthesis as unknown as SynthLike
 			: undefined;
 		speechPlayer = createSpeechPlayer(synth, (t) => new SpeechSynthesisUtterance(t) as unknown as UtteranceLike, {
+			local: createBrowserLocalTts(),
 			onState: ({ status }) => { playing = status === 'speaking'; },
 		});
 		return speechPlayer;

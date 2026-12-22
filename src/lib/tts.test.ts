@@ -5,6 +5,11 @@ import {
 	splitIntoSpeechSegments,
 	speechLangTag,
 	unavailableMessage,
+	isLowQualityVoice,
+	speechEngineFor,
+	localFallbackLangs,
+	type AudioLike,
+	type LocalTtsOptions,
 	type SynthLike,
 	type UtteranceLike,
 	type VoiceLike,
@@ -208,5 +213,178 @@ describe('createSpeechPlayer', () => {
 		spoken[0].onend?.()
 		expect(spoken.length).toBe(1)
 		expect(player.getStatus()).toBe('error')
+	})
+})
+
+
+const ESPEAK_FR: VoiceLike = { name: 'French (France)+Denise espeak-ng', lang: 'fr-FR', localService: true }
+
+interface FakeAudio extends AudioLike {
+	played: boolean
+	paused: boolean
+	url?: string
+}
+
+function makeLocal(overrides: Partial<LocalTtsOptions> = {}) {
+	const requests: Array<{ text: string; lang: string }> = []
+	const audios: FakeAudio[] = []
+	let revokes = 0
+	const local: LocalTtsOptions = {
+		langs: ['fr', 'kh'],
+		fetchAudio: async (text, lang) => {
+			requests.push({ text, lang })
+			return new ArrayBuffer(8)
+		},
+		createUrl: () => ({ url: 'blob:tts-local', revoke: () => { revokes++ } }),
+		createAudio: (url) => {
+			const a: FakeAudio = {
+				url, played: false, paused: false, onended: null, onerror: null,
+				play() { this.played = true },
+				pause() { this.paused = true },
+			}
+			audios.push(a)
+			return a
+		},
+		...overrides,
+	}
+	return { local, requests, audios, revokes: () => revokes }
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0))
+
+describe('choix voix système vs repli local', () => {
+	it('ignore les voix espeak-ng / speech-dispatcher (robotiques desktop Linux)', () => {
+		expect(isLowQualityVoice(ESPEAK_FR)).toBe(true)
+		expect(isLowQualityVoice({ name: 'Voix maison', lang: 'fr-FR', voiceURI: 'speech-dispatcher' })).toBe(true)
+		expect(isLowQualityVoice(FR_VOICE)).toBe(false)
+		expect(pickVoice([ESPEAK_FR], 'fr')).toBeNull()
+		expect(pickVoice([ESPEAK_FR, FR_VOICE], 'fr')?.name).toBe('Google français')
+	})
+
+	it('décide system > local > none selon la voix et la langue couverte', () => {
+		expect(speechEngineFor([FR_VOICE], 'fr', ['fr', 'kh'])).toBe('system')
+		expect(speechEngineFor([ESPEAK_FR], 'fr', ['fr'])).toBe('local')
+		expect(speechEngineFor([ESPEAK_FR], 'fr', [])).toBe('none')
+		expect(speechEngineFor([FR_VOICE], 'kh', ['fr', 'kh'])).toBe('local')
+		expect(speechEngineFor([FR_VOICE], 'kh', ['fr'])).toBe('none')
+		expect(speechEngineFor([KM_VOICE], 'kh', ['fr'])).toBe('system')
+	})
+
+	it('localFallbackLangs exige une config complète', () => {
+		expect(localFallbackLangs(undefined)).toEqual([])
+		expect(localFallbackLangs({ fetchAudio: async () => new ArrayBuffer(0) })).toEqual([])
+		expect(localFallbackLangs(makeLocal().local)).toEqual(['fr', 'kh'])
+		expect(localFallbackLangs(makeLocal({ langs: ['fr'] }).local)).toEqual(['fr'])
+	})
+})
+
+describe('createSpeechPlayer — repli TTS local', () => {
+	it('voix système disponible : reste 100% système, aucune requête locale', async () => {
+		const { synth, spoken } = makeSynth([FR_VOICE])
+		const spy = makeLocal()
+		const player = createSpeechPlayer(synth, makeUtt, { local: spy.local })
+		await player.speak('Bonjour.', 'fr')
+		expect(spoken.length).toBe(1)
+		expect(spoken[0].voice?.name).toBe('Google français')
+		expect(spy.requests).toEqual([])
+		expect(spy.audios).toEqual([])
+	})
+
+	it('desktop sans voix exploitable (espeak seulement) : repli local fr, lecture audio puis idle', async () => {
+		const { synth, spoken } = makeSynth([ESPEAK_FR])
+		const spy = makeLocal()
+		const states: string[] = []
+		const player = createSpeechPlayer(synth, makeUtt, { local: spy.local, onState: (e) => states.push(e.status) })
+		const res = await player.speak('Bonjour ma chérie.', 'fr')
+		expect(res).toBe('speaking')
+		await vi.waitFor(() => expect(spy.audios.length).toBe(1))
+		expect(spy.requests).toEqual([{ text: 'Bonjour ma chérie.', lang: 'fr' }])
+		expect(spy.audios[0].played).toBe(true)
+		expect(spoken).toEqual([]) // rien prononcé par la voix système
+		spy.audios[0].onended?.()
+		await tick()
+		expect(states).toEqual(['speaking', 'idle'])
+		expect(spy.revokes()).toBe(1)
+	})
+
+	it('speechSynthesis absente mais repli local configuré : lit en local au lieu de unsupported', async () => {
+		const spy = makeLocal({ langs: ['fr'] })
+		const player = createSpeechPlayer(undefined, makeUtt, { local: spy.local })
+		expect(await player.speak('Bonjour.', 'fr')).toBe('speaking')
+		await vi.waitFor(() => expect(spy.audios.length).toBe(1))
+		expect(spy.audios[0].played).toBe(true)
+	})
+
+	it('khmer local quand la langue est couverte, indisponible sinon', async () => {
+		const spy = makeLocal()
+		const { synth } = makeSynth([])
+		const player = createSpeechPlayer(synth, makeUtt, { local: spy.local })
+		expect(await player.speak('សួស្តី។', 'kh')).toBe('speaking')
+		await vi.waitFor(() => expect(spy.requests).toEqual([{ text: 'សួស្តី។', lang: 'kh' }]))
+
+		const frOnly = makeLocal({ langs: ['fr'] })
+		const player2 = createSpeechPlayer(synth, makeUtt, { local: frOnly.local })
+		expect(await player2.speak('សួស្តី', 'kh')).toBe('unavailable')
+		expect(frOnly.requests).toEqual([])
+	})
+
+	it('découpe les longs textes en morceaux locaux successifs (maxChars)', async () => {
+		const spy = makeLocal({ maxChars: 6 })
+		const player = createSpeechPlayer(makeSynth([]).synth, makeUtt, { local: spy.local })
+		await player.speak('Un. Deux.', 'fr')
+		await vi.waitFor(() => expect(spy.requests.length).toBe(1))
+		expect(spy.requests[0].text).toBe('Un.')
+		spy.audios[0].onended?.()
+		await vi.waitFor(() => expect(spy.requests.length).toBe(2))
+		expect(spy.requests[1].text).toBe('Deux.')
+		spy.audios[1].onended?.()
+		await tick()
+		expect(player.getStatus()).toBe('idle')
+	})
+
+	it('échec de la requête locale : état error discret, pas de crash', async () => {
+		const spy = makeLocal({ fetchAudio: async () => { throw new Error('tts local 503') } })
+		const errors: string[] = []
+		const player = createSpeechPlayer(makeSynth([ESPEAK_FR]).synth, makeUtt, {
+			local: spy.local,
+			onState: (e) => { if (e.status === 'error') errors.push(e.message ?? '') },
+		})
+		await player.speak('Bonjour.', 'fr')
+		await vi.waitFor(() => expect(errors.length).toBe(1))
+		expect(errors[0]).toContain('503')
+		expect(player.getStatus()).toBe('error')
+		expect(spy.audios).toEqual([])
+	})
+
+	it('audio illisible (play() rejeté) : état error, jamais de crash', async () => {
+		const spy = makeLocal({
+			createAudio: (url) => ({ url, play: () => Promise.reject(new Error('NotAllowed')), pause: () => {}, onended: null, onerror: null }),
+		})
+		const errors: string[] = []
+		const player = createSpeechPlayer(makeSynth([]).synth, makeUtt, {
+			local: spy.local,
+			onState: (e) => { if (e.status === 'error') errors.push(e.message ?? '') },
+		})
+		await player.speak('Bonjour.', 'fr')
+		await vi.waitFor(() => expect(errors.length).toBe(1))
+		expect(errors[0]).toContain('bloquée')
+		expect(player.getStatus()).toBe('error')
+	})
+
+	it('cancel coupe l\'audio local, révoque l\'URL et ignore onended tardif', async () => {
+		const spy = makeLocal()
+		const states: string[] = []
+		const player = createSpeechPlayer(makeSynth([]).synth, makeUtt, { local: spy.local, onState: (e) => states.push(e.status) })
+		await player.speak('Un. Deux.', 'fr')
+		await vi.waitFor(() => expect(spy.audios.length).toBe(1))
+		player.cancel()
+		expect(states.at(-1)).toBe('idle')
+		expect(spy.audios[0].paused).toBe(true)
+		await tick()
+		expect(spy.revokes()).toBe(1)
+		spy.audios[0].onended?.()
+		await tick()
+		expect(spy.requests.length).toBe(1) // pas de 2e morceau
+		expect(states.at(-1)).toBe('idle')
 	})
 })

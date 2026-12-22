@@ -7,6 +7,7 @@
 		fetchLessons, type ChatMessage, type TranslationSuggestion, type LessonEntry, type LessonItem
 	} from '$lib/api';
 	import { createSpeechPlayer, unavailableMessage, type SpeechLang, type SynthLike, type UtteranceLike } from '$lib/tts';
+	import { createBrowserLocalTts } from '$lib/tts-local';
 	import { createDictator, getRecognitionCtor, type Dictator } from '$lib/speech-recognition';
 	import { unreadCount } from '$lib/unreadStore';
 	import { getCachedMessages, getCachedXp, setCachedXp } from '$lib/localCache';
@@ -386,6 +387,8 @@
 			? window.speechSynthesis as unknown as SynthLike
 			: undefined;
 		speechPlayer = createSpeechPlayer(synth, (t) => new SpeechSynthesisUtterance(t) as unknown as UtteranceLike, {
+			// Voix système prioritaire ; desktop sans voix fr exploitable → Piper local.
+			local: createBrowserLocalTts(),
 			onState: ({ status, lang }) => {
 				if (status === 'speaking') return;
 				speakingMsgId = null;

@@ -13,6 +13,7 @@ export interface VoiceLike {
 	lang: string
 	localService?: boolean
 	default?: boolean
+	voiceURI?: string
 }
 
 export interface UtteranceLike {
@@ -39,12 +40,41 @@ export interface SpeechStateEvent {
 	message?: string
 }
 
+export interface AudioLike {
+	src?: string
+	play(): Promise<void> | void
+	pause(): void
+	onended: (() => void) | null
+	onerror: ((e: unknown) => void) | null
+}
+
+export interface LocalAudioSource {
+	url: string
+	revoke?: () => void
+}
+
+/**
+ * Repli TTS local (serveur Piper FR de lys.chetana.fr) quand le navigateur n'a AUCUNE voix
+ * système exploitable pour la langue. Le serveur ne fait aucun appel tiers ; l'audio est un WAV.
+ */
+export interface LocalTtsOptions {
+	/** Langues couvertes par le TTS local (défaut : ['fr']). */
+	langs?: readonly SpeechLang[]
+	fetchAudio?: (text: string, lang: SpeechLang) => Promise<ArrayBuffer | Uint8Array | Blob>
+	createUrl?: (audio: ArrayBuffer | Uint8Array | Blob) => LocalAudioSource
+	createAudio?: (url: string) => AudioLike
+	/** Taille max d'un morceau envoyé au TTS local (la route plafonne à 300). */
+	maxChars?: number
+}
+
 export interface SpeechPlayerOptions {
 	onState?: (event: SpeechStateEvent) => void
 	/** Max de caractères par segment (les moteurs mobiles coupent les longs énoncés). */
 	maxSegmentLength?: number
 	/** Délai max d'attente de `voiceschanged` quand `getVoices()` est encore vide. */
 	voicesTimeoutMs?: number
+	/** Repli local quand la voix système manque (desktop sans voix fr/kh exploitable). */
+	local?: LocalTtsOptions
 }
 
 const LANG_TAGS: Record<SpeechLang, string> = {
@@ -95,13 +125,42 @@ function exactTag(lang: string): string {
 }
 
 /**
+ * Voix système trop mauvaise pour être préférée au TTS local : espeak-ng / speech-dispatcher
+ * (voix robotiques du desktop Linux, aucune voix khmer). On les ignore pour déclencher Piper.
+ */
+export function isLowQualityVoice(v: VoiceLike): boolean {
+	const id = `${v.name ?? ''} ${v.voiceURI ?? ''}`.toLowerCase()
+	return id.includes('espeak') || id.includes('speech-dispatcher') || id.includes('festival')
+}
+
+export type SpeechEngine = 'system' | 'local' | 'none'
+
+/** Langues réellement couvertes par le repli local (config complète uniquement). */
+export function localFallbackLangs(local?: LocalTtsOptions): readonly SpeechLang[] {
+	if (!local?.fetchAudio || !local?.createAudio || !local?.createUrl) return []
+	return local.langs ?? ['fr']
+}
+
+/**
+ * Décision pure voix système vs repli local : la voix système exploitable reste PRIORITAIRE
+ * (Android) ; sinon locale si la langue est couverte ; sinon aucune (message indisponible).
+ */
+export function speechEngineFor(
+	voices: readonly VoiceLike[], lang: SpeechLang, localLangs: readonly SpeechLang[] = []
+): SpeechEngine {
+	if (pickVoice(voices, lang)) return 'system'
+	return localLangs.includes(lang) ? 'local' : 'none'
+}
+
+/**
  * Choisit la meilleure voix système pour une langue. Ne retourne JAMAIS une voix d'une autre
- * langue (pas de khmer lu avec une voix française) : null = voix indisponible sur l'appareil.
+ * langue (pas de khmer lu avec une voix française) ni une voix espeak-ng : null = aucune voix
+ * exploitable sur l'appareil (le TTS local prend alors le relais si configuré).
  */
 export function pickVoice(voices: readonly VoiceLike[], lang: SpeechLang): VoiceLike | null {
 	const prefix = LANG_PREFIXES[lang]
 	const target = LANG_TAGS[lang].toLowerCase()
-	const candidates = (voices ?? []).filter((v) => primarySubtag(v.lang) === prefix)
+	const candidates = (voices ?? []).filter((v) => primarySubtag(v.lang) === prefix && !isLowQualityVoice(v))
 	if (!candidates.length) return null
 	const score = (v: VoiceLike) => {
 		let s = 0
@@ -193,8 +252,9 @@ export interface SpeechPlayer {
 }
 
 /**
- * Lecteur `speechSynthesis` : file de segments, annulation, gestion des voix asynchrones.
- * Ne fait aucun appel réseau et n'a aucun fallback serveur.
+ * Lecteur audio : voix système `speechSynthesis` prioritaire (file de segments, annulation,
+ * voix asynchrones) ; si aucune voix exploitable et `options.local` fourni par l'appelant,
+ * repli sur le TTS local (Piper fr). Sans `options.local`, aucun appel réseau.
  */
 export function createSpeechPlayer(
 	synth: SynthLike | undefined,
@@ -203,9 +263,13 @@ export function createSpeechPlayer(
 ): SpeechPlayer {
 	const maxLen = options.maxSegmentLength ?? 180
 	const voicesTimeoutMs = options.voicesTimeoutMs ?? 1200
+	const local = options.local
+	const localLangs = localFallbackLangs(local)
+	const localMaxChars = local?.maxChars ?? 280
 	let token = 0
 	let queue: string[] = []
 	let status: SpeechStatus = 'idle'
+	let stopLocalFn: (() => void) | null = null
 
 	function emit(next: SpeechStatus, lang?: SpeechLang, message?: string) {
 		status = next
@@ -216,6 +280,76 @@ export function createSpeechPlayer(
 		token++
 		queue = []
 		try { synth?.cancel?.() } catch { /* ignore */ }
+		const stopLocal = stopLocalFn
+		stopLocalFn = null
+		try { stopLocal?.() } catch { /* ignore */ }
+	}
+
+	function playLocalSource(source: LocalAudioSource, lang: SpeechLang, mine: number): Promise<boolean> {
+		return new Promise((resolve) => {
+			let done = false
+			let audio: AudioLike
+			try {
+				audio = local!.createAudio!(source.url)
+			} catch {
+				if (mine === token) emit('error', lang, 'lecture audio locale impossible')
+				resolve(false)
+				return
+			}
+			const stopThis = () => finish(false)
+			const finish = (ok: boolean) => {
+				if (done) return
+				done = true
+				if (stopLocalFn === stopThis) stopLocalFn = null
+				try { audio.pause() } catch { /* ignore */ }
+				resolve(ok)
+			}
+			stopLocalFn = stopThis
+			audio.onended = () => finish(true)
+			audio.onerror = () => {
+				if (!done && mine === token) emit('error', lang, 'lecture audio locale impossible')
+				finish(false)
+			}
+			try {
+				const p = audio.play()
+				if (p && typeof (p as Promise<void>).then === 'function') {
+					;(p as Promise<void>).catch(() => {
+						if (!done && mine === token) emit('error', lang, 'lecture audio locale bloquée')
+						finish(false)
+					})
+				}
+			} catch {
+				if (!done && mine === token) emit('error', lang, 'lecture audio locale impossible')
+				finish(false)
+			}
+		})
+	}
+
+	async function runLocal(text: string, lang: SpeechLang, mine: number) {
+		const chunks = splitIntoSpeechSegments(text, localMaxChars)
+		for (const chunk of chunks) {
+			if (mine !== token) return
+			let source: LocalAudioSource
+			try {
+				const data = await local!.fetchAudio!(chunk, lang)
+				if (mine !== token) return
+				source = local!.createUrl!(data)
+			} catch (e) {
+				if (mine === token) {
+					queue = []
+					emit('error', lang, (e as Error)?.message ?? 'tts local indisponible')
+				}
+				return
+			}
+			if (mine !== token) {
+				try { source.revoke?.() } catch { /* ignore */ }
+				return
+			}
+			const ok = await playLocalSource(source, lang, mine)
+			try { source.revoke?.() } catch { /* ignore */ }
+			if (!ok) return
+		}
+		if (mine === token) emit('idle', lang)
 	}
 
 	function cancel() {
@@ -226,23 +360,34 @@ export function createSpeechPlayer(
 	async function speak(text: string, lang: SpeechLang): Promise<SpeechStatus> {
 		stopInternal()
 		const mine = token
-		if (!synth || typeof synth.speak !== 'function') {
-			emit('unsupported', lang)
-			return 'unsupported'
-		}
 		const segments = splitIntoSpeechSegments(text, maxLen)
 		if (!segments.length) {
 			emit('idle', lang)
 			return 'idle'
 		}
-		let voices = synth.getVoices?.() ?? []
-		if (!voices.length) voices = await waitForVoices(synth, voicesTimeoutMs)
-		if (mine !== token) return 'idle' // annulé pendant l'attente des voix
-		const voice = pickVoice(voices, lang)
-		if (!voice) {
+		const systemUsable = !!synth && typeof synth.speak === 'function'
+		let voices: VoiceLike[] = []
+		if (systemUsable) {
+			voices = synth!.getVoices?.() ?? []
+			if (!voices.length) voices = await waitForVoices(synth!, voicesTimeoutMs)
+			if (mine !== token) return 'idle' // annulé pendant l'attente des voix
+		}
+		const engine = speechEngineFor(voices, lang, localLangs)
+		if (engine === 'local') {
+			// Repli desktop : Piper (fr) via la route locale, lecture <audio>.
+			emit('speaking', lang)
+			void runLocal(text, lang, mine)
+			return status
+		}
+		if (engine === 'none') {
+			if (!systemUsable) {
+				emit('unsupported', lang)
+				return 'unsupported'
+			}
 			emit('unavailable', lang, unavailableMessage(lang, 'fr'))
 			return 'unavailable'
 		}
+		const voice = pickVoice(voices, lang)!
 
 		queue = segments.slice()
 		emit('speaking', lang)
@@ -274,7 +419,7 @@ export function createSpeechPlayer(
 				emit('error', lang, code ?? 'speech error')
 			}
 			try {
-				synth.speak(utt)
+				synth!.speak(utt)
 			} catch (e) {
 				if (mine === token) {
 					queue = []

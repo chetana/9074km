@@ -4,7 +4,7 @@ import type { RequestHandler } from './$types'
 // La dictée utilise la reconnaissance vocale du navigateur (SpeechRecognition / km-KH, fr-FR),
 // puis le texte passe par le flux texte/GLM existant. Plus aucun audio envoyé au serveur ni à un
 // tiers : le endpoint reste en 410 Gone avec un corps explicite pour les anciennes PWA en cache
-// (même politique que /api/chat/speak).
+// (410 Gone explicite pour les anciennes PWA ; /api/chat/speak sert désormais le TTS local Piper).
 function gone() {
 	return json(
 		{

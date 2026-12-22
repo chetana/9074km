@@ -178,8 +178,9 @@ appelait un getter générique typé `unknown | null` dans `localCache.ts` — 2
   (`src/lib/speech-recognition.ts`), langue `fr-FR` pour Chet et `km-KH` pour Lys ; le texte
   reconnu part dans le flux texte/GLM existant. Aucun audio n'est envoyé au serveur ; sans
   SpeechRecognition → toast « Transcription indisponible sur cet appareil » et saisie texte.
-  `/api/chat/transcribe` répond 410 Gone (même politique que `/api/chat/speak`). L'ancien VAD
-  Silero (`@ricky0123/vad-web`) et la dépendance `@google-cloud/storage` sont retirés.
+  `/api/chat/transcribe` répond 410 Gone. L'ancien VAD Silero (`@ricky0123/vad-web`) et la
+  dépendance `@google-cloud/storage` sont retirés. `/api/chat/speak` sert le TTS local Piper FR
+  (item 441) — voir `docs/tts-local.md`.
 - **Emoji picker** (`EmojiPanel.svelte`, refait le 24/09/2026) : bouton 😊 → panneau vertical
   (molette/doigt) de tous les emojis Unicode par catégorie (`src/lib/emoji-data.ts`, généré depuis
   `emoji-test.txt` officiel, sans variantes de teint, chargé par import dynamique), onglets lucide,
@@ -192,7 +193,12 @@ appelait un getter générique typé `unknown | null` dans `localCache.ts` — 2
   plan (pas de SSE permanent — retiré car ça maintenait un vCPU actif en continu à l'ère
   serverless ; sur chetbox le coût ne bouge plus si on veut un jour repasser en push temps réel).
 - **Navigation historique** : `viewOffset` ($state)
-- **TTS** : Web Speech API côté appareil (`speechSynthesis`, `src/lib/tts.ts`), zéro appel serveur
+- **TTS** : Web Speech API côté appareil (`speechSynthesis`, `src/lib/tts.ts`) prioritaire (Android) ;
+  sur desktop sans voix exploitable (espeak-ng ignoré) → repli **TTS local** `/api/chat/speak`
+  pour le français : Piper `fr_FR-siwis-medium`, process local, zéro GCP/réseau, cache LRU
+  mémoire, plafond 2 process. Le khmer desktop reste indisponible (test MMS khmer non retenu :
+  8,2 s sur chetbox, qualité non validée) — voix Android. Détails, licences, mesures et rollback :
+  `docs/tts-local.md`.
 - **Détection auteur** : `isChet(name)` avec NFD normalization (gère "Chétana")
 - **XP/flashcards** : `swrXp` (SWR sur `/api/flashcards/progress`) — pour rafraîchir après une
   action côté flashcards, utiliser `swrXp.refresh()` (pas une fonction `loadChatXp` qui n'a jamais
