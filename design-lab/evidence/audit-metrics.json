@@ -1,0 +1,462 @@
+{
+  "chat-mobile": {
+    "file": "/var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/evidence/avant-chat-mobile.png",
+    "errors": [
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+    ],
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "title": "Chet & Lys · Chat",
+    "h1": [],
+    "buttons": [
+      "👤",
+      "",
+      "Jour précédent",
+      "Jour suivant",
+      "Flashcards",
+      "Emojis",
+      "Image",
+      "Vocal",
+      "Envoyer",
+      "Horloge នាឡិកា",
+      "Chat ជជែក",
+      "Coffre ប្រអប់",
+      "Apprendre រៀន",
+      "Jouer លេង"
+    ],
+    "smallTargets": [
+      {
+        "t": "👤",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "t": "BUTTON",
+        "w": 24,
+        "h": 26
+      },
+      {
+        "t": "Jour précédent",
+        "w": 30,
+        "h": 30
+      },
+      {
+        "t": "Jour suivant",
+        "w": 30,
+        "h": 30
+      },
+      {
+        "t": "Flashcards",
+        "w": 34,
+        "h": 40
+      },
+      {
+        "t": "Emojis",
+        "w": 42,
+        "h": 42
+      },
+      {
+        "t": "Image",
+        "w": 42,
+        "h": 42
+      },
+      {
+        "t": "Vocal",
+        "w": 42,
+        "h": 42
+      },
+      {
+        "t": "Envoyer",
+        "w": 42,
+        "h": 42
+      }
+    ],
+    "bodySample": "👤\nAujourd'hui\n1\n👶\n💬\n\nPas encore de messages ce jour-là\n\nCommence la conversation ♡\n\nHORLOGE\nនាឡិកា\nCHAT\nជជែក\nCOFFRE\nប្រអប់\nAPPRENDRE\nរៀន\nJOUER\nលេង\nv1.1.14"
+  },
+  "horloge-mobile": {
+    "file": "/var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/evidence/avant-horloge-mobile.png",
+    "errors": [],
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "title": "Notre maison à Montévrain · Chet & Lys",
+    "h1": [
+      "Notre maison à Montévrain"
+    ],
+    "buttons": [
+      "Modifier la date d'arrivée en France",
+      "Modifier la date de début de notre histo",
+      "Ajouter",
+      "Modifier Noël",
+      "Supprimer Noël",
+      "Modifier Nouvel An",
+      "Supprimer Nouvel An",
+      "Horloge នាឡិកា",
+      "Chat ជជែក",
+      "Coffre ប្រអប់",
+      "Apprendre រៀន",
+      "Jouer លេង"
+    ],
+    "smallTargets": [
+      {
+        "t": "Modifier la date d'arrivée en ",
+        "w": 70,
+        "h": 30
+      },
+      {
+        "t": "Modifier la date de début de n",
+        "w": 70,
+        "h": 30
+      },
+      {
+        "t": "Ajouter",
+        "w": 82,
+        "h": 29
+      },
+      {
+        "t": "Modifier Noël",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "t": "Supprimer Noël",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "t": "Modifier Nouvel An",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "t": "Supprimer Nouvel An",
+        "w": 34,
+        "h": 34
+      }
+    ],
+    "bodySample": "Notre maison à Montévrain\nផ្ទះរបស់យើងនៅ Montévrain\nNuit étoilée\nយប់មានផ្កាយ\n22:20:23\nMercredi 23 décembre 2026\nពុធ 23 ធ្នូ 2026\nEn France depuis\nនៅបារាំងតាំងពី\n51\njours\nថ្ងៃ\n\n1 mois 21 jours\n\nDepuis le 2 novembre 2026\nModifier\nEnsemble depuis\nនៅជាមួយគ្នាតាំងពី\n344\njours\nថ្ងៃ\n\n11 mois 10 jours\n\nDepuis le 13 janvier 2026\nModifier\nPhnom Penh\nភ្នំពេញ\n04:20\nNuit\nយប់\nDates à fêter\nថ្ងៃបុណ្យ\nAjouter\nNoël\n25 décembre · 25 ធ្នូ\nDans 2 jours\nនៅសល់ 2 ថ្ងៃ\nNouvel An\n1 janvier · 1 មករា\nDans 9 jours\nនៅសល់ 9 ថ្ងៃ\nHORLOGE\nនាឡិកា\nCHAT\nជជែក\nCOFFRE\nប្រអប់\nAPPRENDRE\nរៀន\nJOUER\nលេង\nv1.1.14"
+  },
+  "scenarios-mobile": {
+    "file": "/var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/evidence/avant-scenarios-mobile.png",
+    "errors": [],
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "title": "Chet & Lys · Scénarios",
+    "h1": [
+      "La vraie vie en France"
+    ],
+    "buttons": [
+      "À la boulangerie A2 នៅហាងនំបុ័ង Boulange",
+      "À la pharmacie A2 នៅហាងឱសថ Pharmacie du ",
+      "Chez le médecin B1 នៅជួបវេជ្ជបណ្ឌិត Cabi",
+      "Avec le voisin A2 ជាមួយអ្នកជិតខាង Couloi",
+      "Prendre le RER B1 ជិះរថភ្លើង RER Gare du",
+      "Horloge នាឡិកា",
+      "Chat ជជែក",
+      "Coffre ប្រអប់",
+      "Apprendre រៀន",
+      "Jouer លេង"
+    ],
+    "smallTargets": [
+      {
+        "t": "Scénarios",
+        "w": 103,
+        "h": 36
+      },
+      {
+        "t": "Histoires",
+        "w": 101,
+        "h": 36
+      }
+    ],
+    "bodySample": "Scénarios\nHistoires\nJEUX DE RÔLE\nLa vraie vie en France\n\nCinq petites situations pour s'entraîner sans stress. Écoute, choisis, recommence autant que tu veux.\n\nÀ la boulangerie\nA2\nនៅហាងនំបុ័ង\nBoulangerie du quartier · 5 étapes\nÀ la pharmacie\nA2\nនៅហាងឱសថ\nPharmacie du centre · 5 étapes\nChez le médecin\nB1\nនៅជួបវេជ្ជបណ្ឌិត\nCabinet médical · 5 étapes\nAvec le voisin\nA2\nជាមួយអ្នកជិតខាង\nCouloir de l'immeuble · 5 étapes\nPrendre le RER\nB1\nជិះរថភ្លើង RER\nGare du Nord · 5 étapes\n\nChaque scénario se joue en 2 minutes. Aucune note, aucun chrono : juste des étoiles pour t’encourager.\n\nHORLOGE\nនាឡិកា\nCHAT\nជជែ"
+  },
+  "histoires-mobile": {
+    "file": "/var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/evidence/avant-histoires-mobile.png",
+    "errors": [],
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "title": "Chet & Lys · Histoires",
+    "h1": [
+      "À lire, à choisir, à relire"
+    ],
+    "buttons": [
+      "Une journée à Paris A2 មួយថ្ងៃនៅប៉ារីស U",
+      "Le marché de Noël A2 ផ្សារបុណ្យណូអែល Str",
+      "Horloge នាឡិកា",
+      "Chat ជជែក",
+      "Coffre ប្រអប់",
+      "Apprendre រៀន",
+      "Jouer លេង"
+    ],
+    "smallTargets": [
+      {
+        "t": "Scénarios",
+        "w": 108,
+        "h": 36
+      },
+      {
+        "t": "Histoires",
+        "w": 97,
+        "h": 36
+      }
+    ],
+    "bodySample": "Scénarios\nHistoires\nHISTOIRES À CHOIX\nÀ lire, à choisir, à relire\n\nDeux petites histoires en France. Chaque choix change la suite, et il y a plusieurs fins à découvrir.\n\nUne journée à Paris\nA2\nមួយថ្ងៃនៅប៉ារីស\nUne matinée libre, un banc au soleil, une glace à la vanille.\nNouvelle histoire\nLe marché de Noël\nA2\nផ្សារបុណ្យណូអែល\nStrasbourg, décembre : des lumières, des épices et un petit verre bien chaud.\nNouvelle histoire\n\nTape sur un mot souligné pour voir sa traduction en khmer. La progression reste sur cet appareil.\n\nHORLOGE\nនាឡិកា\nCHAT\nជជែក\nCOFFRE\nប្រអប់\nAPPRENDRE\nរៀន\nJOUER\nលេង\nv1.1.14"
+  },
+  "coffre-mobile": {
+    "file": "/var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/evidence/avant-coffre-mobile.png",
+    "errors": [
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+    ],
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "title": "Chet & Lys · Coffre",
+    "h1": [],
+    "buttons": [
+      "📅",
+      "",
+      "ថ្ងៃខែ Dates",
+      "ព្រឹត្តិការណ៍ Évènements",
+      "Ajouter des fichiers",
+      "Horloge នាឡិកា",
+      "Chat ជជែក",
+      "Coffre ប្រអប់",
+      "Apprendre រៀន",
+      "Jouer លេង"
+    ],
+    "smallTargets": [],
+    "bodySample": "Coffre · ប្រអប់\nCoffre\n📅\nថ្ងៃខែ\nDates\nព្រឹត្តិការណ៍\nÉvènements\nAucune photo pour l'instant 🌸\nHORLOGE\nនាឡិកា\nCHAT\nជជែក\nCOFFRE\nប្រអប់\nAPPRENDRE\nរៀន\nJOUER\nលេង\nv1.1.14"
+  },
+  "chat-desktop": {
+    "file": "/var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/evidence/avant-chat-desktop.png",
+    "errors": [
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+    ],
+    "scrollWidth": 1280,
+    "clientWidth": 1280,
+    "title": "Chet & Lys · Chat",
+    "h1": [],
+    "buttons": [
+      "👤",
+      "",
+      "Jour précédent",
+      "Jour suivant",
+      "Flashcards",
+      "Emojis",
+      "Image",
+      "Vocal",
+      "Envoyer",
+      "Horloge នាឡិកា",
+      "Chat ជជែក",
+      "Coffre ប្រអប់",
+      "Apprendre រៀន",
+      "Jouer លេង"
+    ],
+    "smallTargets": [
+      {
+        "t": "👤",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "t": "BUTTON",
+        "w": 24,
+        "h": 26
+      },
+      {
+        "t": "Jour précédent",
+        "w": 30,
+        "h": 30
+      },
+      {
+        "t": "Jour suivant",
+        "w": 30,
+        "h": 30
+      },
+      {
+        "t": "Flashcards",
+        "w": 34,
+        "h": 40
+      },
+      {
+        "t": "Emojis",
+        "w": 42,
+        "h": 42
+      },
+      {
+        "t": "Image",
+        "w": 42,
+        "h": 42
+      },
+      {
+        "t": "Vocal",
+        "w": 42,
+        "h": 42
+      },
+      {
+        "t": "Envoyer",
+        "w": 42,
+        "h": 42
+      }
+    ],
+    "bodySample": "👤\nAujourd'hui\n1\n👶\n💬\n\nPas encore de messages ce jour-là\n\nCommence la conversation ♡\n\nHORLOGE\nនាឡិកា\nCHAT\nជជែក\nCOFFRE\nប្រអប់\nAPPRENDRE\nរៀន\nJOUER\nលេង\nv1.1.14"
+  },
+  "horloge-desktop": {
+    "file": "/var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/evidence/avant-horloge-desktop.png",
+    "errors": [],
+    "scrollWidth": 1280,
+    "clientWidth": 1280,
+    "title": "Notre maison à Montévrain · Chet & Lys",
+    "h1": [
+      "Notre maison à Montévrain"
+    ],
+    "buttons": [
+      "Modifier la date d'arrivée en France",
+      "Modifier la date de début de notre histo",
+      "Ajouter",
+      "Modifier Noël",
+      "Supprimer Noël",
+      "Modifier Nouvel An",
+      "Supprimer Nouvel An",
+      "Horloge នាឡិកា",
+      "Chat ជជែក",
+      "Coffre ប្រអប់",
+      "Apprendre រៀន",
+      "Jouer លេង"
+    ],
+    "smallTargets": [
+      {
+        "t": "Modifier la date d'arrivée en ",
+        "w": 70,
+        "h": 30
+      },
+      {
+        "t": "Modifier la date de début de n",
+        "w": 70,
+        "h": 30
+      },
+      {
+        "t": "Ajouter",
+        "w": 82,
+        "h": 29
+      },
+      {
+        "t": "Modifier Noël",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "t": "Supprimer Noël",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "t": "Modifier Nouvel An",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "t": "Supprimer Nouvel An",
+        "w": 34,
+        "h": 34
+      }
+    ],
+    "bodySample": "Notre maison à Montévrain\nផ្ទះរបស់យើងនៅ Montévrain\nNuit étoilée\nយប់មានផ្កាយ\n22:20:37\nMercredi 23 décembre 2026\nពុធ 23 ធ្នូ 2026\nEn France depuis\nនៅបារាំងតាំងពី\n51\njours\nថ្ងៃ\n\n1 mois 21 jours\n\nDepuis le 2 novembre 2026\nModifier\nEnsemble depuis\nនៅជាមួយគ្នាតាំងពី\n344\njours\nថ្ងៃ\n\n11 mois 10 jours\n\nDepuis le 13 janvier 2026\nModifier\nPhnom Penh\nភ្នំពេញ\n04:20\nNuit\nយប់\nDates à fêter\nថ្ងៃបុណ្យ\nAjouter\nNoël\n25 décembre · 25 ធ្នូ\nDans 2 jours\nនៅសល់ 2 ថ្ងៃ\nNouvel An\n1 janvier · 1 មករា\nDans 9 jours\nនៅសល់ 9 ថ្ងៃ\nHORLOGE\nនាឡិកា\nCHAT\nជជែក\nCOFFRE\nប្រអប់\nAPPRENDRE\nរៀន\nJOUER\nលេង\nv1.1.14"
+  },
+  "scenarios-desktop": {
+    "file": "/var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/evidence/avant-scenarios-desktop.png",
+    "errors": [],
+    "scrollWidth": 1280,
+    "clientWidth": 1280,
+    "title": "Chet & Lys · Scénarios",
+    "h1": [
+      "La vraie vie en France"
+    ],
+    "buttons": [
+      "À la boulangerie A2 នៅហាងនំបុ័ង Boulange",
+      "À la pharmacie A2 នៅហាងឱសថ Pharmacie du ",
+      "Chez le médecin B1 នៅជួបវេជ្ជបណ្ឌិត Cabi",
+      "Avec le voisin A2 ជាមួយអ្នកជិតខាង Couloi",
+      "Prendre le RER B1 ជិះរថភ្លើង RER Gare du",
+      "Horloge នាឡិកា",
+      "Chat ជជែក",
+      "Coffre ប្រអប់",
+      "Apprendre រៀន",
+      "Jouer លេង"
+    ],
+    "smallTargets": [
+      {
+        "t": "Scénarios",
+        "w": 103,
+        "h": 36
+      },
+      {
+        "t": "Histoires",
+        "w": 101,
+        "h": 36
+      }
+    ],
+    "bodySample": "Scénarios\nHistoires\nJEUX DE RÔLE\nLa vraie vie en France\n\nCinq petites situations pour s'entraîner sans stress. Écoute, choisis, recommence autant que tu veux.\n\nÀ la boulangerie\nA2\nនៅហាងនំបុ័ង\nBoulangerie du quartier · 5 étapes\nÀ la pharmacie\nA2\nនៅហាងឱសថ\nPharmacie du centre · 5 étapes\nChez le médecin\nB1\nនៅជួបវេជ្ជបណ្ឌិត\nCabinet médical · 5 étapes\nAvec le voisin\nA2\nជាមួយអ្នកជិតខាង\nCouloir de l'immeuble · 5 étapes\nPrendre le RER\nB1\nជិះរថភ្លើង RER\nGare du Nord · 5 étapes\n\nChaque scénario se joue en 2 minutes. Aucune note, aucun chrono : juste des étoiles pour t’encourager.\n\nHORLOGE\nនាឡិកា\nCHAT\nជជែ"
+  },
+  "histoires-desktop": {
+    "file": "/var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/evidence/avant-histoires-desktop.png",
+    "errors": [],
+    "scrollWidth": 1280,
+    "clientWidth": 1280,
+    "title": "Chet & Lys · Histoires",
+    "h1": [
+      "À lire, à choisir, à relire"
+    ],
+    "buttons": [
+      "Une journée à Paris A2 មួយថ្ងៃនៅប៉ារីស U",
+      "Le marché de Noël A2 ផ្សារបុណ្យណូអែល Str",
+      "Horloge នាឡិកា",
+      "Chat ជជែក",
+      "Coffre ប្រអប់",
+      "Apprendre រៀន",
+      "Jouer លេង"
+    ],
+    "smallTargets": [
+      {
+        "t": "Scénarios",
+        "w": 108,
+        "h": 36
+      },
+      {
+        "t": "Histoires",
+        "w": 97,
+        "h": 36
+      }
+    ],
+    "bodySample": "Scénarios\nHistoires\nHISTOIRES À CHOIX\nÀ lire, à choisir, à relire\n\nDeux petites histoires en France. Chaque choix change la suite, et il y a plusieurs fins à découvrir.\n\nUne journée à Paris\nA2\nមួយថ្ងៃនៅប៉ារីស\nUne matinée libre, un banc au soleil, une glace à la vanille.\nNouvelle histoire\nLe marché de Noël\nA2\nផ្សារបុណ្យណូអែល\nStrasbourg, décembre : des lumières, des épices et un petit verre bien chaud.\nNouvelle histoire\n\nTape sur un mot souligné pour voir sa traduction en khmer. La progression reste sur cet appareil.\n\nHORLOGE\nនាឡិកា\nCHAT\nជជែក\nCOFFRE\nប្រអប់\nAPPRENDRE\nរៀន\nJOUER\nលេង\nv1.1.14"
+  },
+  "coffre-desktop": {
+    "file": "/var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/evidence/avant-coffre-desktop.png",
+    "errors": [
+      "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+    ],
+    "scrollWidth": 1280,
+    "clientWidth": 1280,
+    "title": "Chet & Lys · Coffre",
+    "h1": [],
+    "buttons": [
+      "📅",
+      "",
+      "ថ្ងៃខែ Dates",
+      "ព្រឹត្តិការណ៍ Évènements",
+      "Ajouter des fichiers",
+      "Horloge នាឡិកា",
+      "Chat ជជែក",
+      "Coffre ប្រអប់",
+      "Apprendre រៀន",
+      "Jouer លេង"
+    ],
+    "smallTargets": [],
+    "bodySample": "Coffre · ប្រអប់\nCoffre\n📅\nថ្ងៃខែ\nDates\nព្រឹត្តិការណ៍\nÉvènements\nAucune photo pour l'instant 🌸\nHORLOGE\nនាឡិកា\nCHAT\nជជែក\nCOFFRE\nប្រអប់\nAPPRENDRE\nរៀន\nJOUER\nលេង\nv1.1.14"
+  }
+}

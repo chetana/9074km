@@ -1,0 +1,16 @@
+motion probe: file:///var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/direction-2-jardin-de-lumiere/horloge.html @ 390x844 (reduced motion)
+elements: 12  errors: 0  warnings: 0
+  PHF  control     button "Modifier la date d'arrivée en France"
+  PHF  control     button "Modifier la date de début de notre histo"
+  PHF  control     button "Ajouter"
+  PHF  control     button "Modifier Noël"
+  PHF  control     button "Supprimer Noël"
+  PHF  control     button "Modifier Nouvel An"
+  PHF  control     button "Supprimer Nouvel An"
+  PHF  control     a "Horlogeនាឡិកា"
+  PHF  control     a "Chatជជែក"
+  PHF  control     button "Coffreប្រអប់"
+  PHF  control     button "Apprendreរៀន"
+  PHF  control     button "Jouerលេង"
+
+legend: P press · H hover · F focus · ! stuck after release

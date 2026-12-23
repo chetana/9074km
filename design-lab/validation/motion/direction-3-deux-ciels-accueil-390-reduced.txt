@@ -1,0 +1,17 @@
+motion probe: file:///var/home/cyin/orca/workspaces/9074km/lys-ui-rework/design-lab/direction-3-deux-ciels/accueil.html @ 390x844 (reduced motion)
+elements: 13  errors: 0  warnings: 0
+  PHF  control     button "Jour précédent"
+  PHF  control     button "Flashcards, niveau 3"
+  PHF  control     button "Voir en FR"
+  PHF  control     button "Voir en FR"
+  PHF  control     button "Emoji"
+  PHF  control     button "Photo"
+  PHF  control     button "Vocal"
+  P-F  field       textarea "Écris un message…"
+  PHF  control     a "Horlogeនាឡិកា"
+  PHF  control     a "Chatជជែក"
+  PHF  control     button "Coffreប្រអប់"
+  PHF  control     button "Apprendreរៀន"
+  PHF  control     button "Jouerលេង"
+
+legend: P press · H hover · F focus · ! stuck after release

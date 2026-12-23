@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Chet &amp; Lys — design-lab UI/UX</title>
+		<style>
+			:root {
+				--bg: #f7f5f0;
+				--surface: #ffffff;
+				--ink: #222a32;
+				--soft: #5c6874;
+				--line: #ddd8cd;
+				--accent: #8c3320;
+				--focus: #1f4e73;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--ink);
+				font-family: 'Noto Sans', 'Open Sans', system-ui, sans-serif;
+				line-height: 1.55;
+				-webkit-font-smoothing: antialiased;
+			}
+			main {
+				max-width: 1040px;
+				margin: 0 auto;
+				padding: 40px 22px 64px;
+			}
+			h1 {
+				margin: 0 0 6px;
+				font-size: 32px;
+				letter-spacing: -0.02em;
+			}
+			.lead {
+				margin: 0 0 28px;
+				color: var(--soft);
+				max-width: 70ch;
+			}
+			.grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+				gap: 18px;
+			}
+			.card {
+				background: var(--surface);
+				border: 1px solid var(--line);
+				border-radius: 16px;
+				padding: 18px;
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+			}
+			.card h2 {
+				margin: 0;
+				font-size: 21px;
+				letter-spacing: -0.01em;
+			}
+			.card p {
+				margin: 0;
+				font-size: 14px;
+				color: var(--soft);
+				flex: 1;
+			}
+			.links {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px;
+				margin-top: 4px;
+			}
+			a {
+				color: var(--ink);
+				text-decoration: none;
+				border: 1px solid var(--line);
+				border-radius: 999px;
+				padding: 8px 14px;
+				font-size: 13.5px;
+				font-weight: 600;
+				background: var(--surface);
+				transition: background-color 140ms ease, border-color 140ms ease;
+			}
+			a:hover {
+				background: #f0ede6;
+				border-color: var(--ink);
+			}
+			a:active {
+				background: #e6e1d7;
+			}
+			a:focus-visible {
+				outline: 3px solid var(--focus);
+				outline-offset: 2px;
+			}
+			.doc {
+				margin-top: 26px;
+				padding: 18px;
+				border-radius: 16px;
+				background: var(--surface);
+				border: 1px solid var(--line);
+			}
+			.doc h2 {
+				margin: 0 0 8px;
+				font-size: 18px;
+			}
+			.doc ul {
+				margin: 0;
+				padding-left: 18px;
+				color: var(--soft);
+				font-size: 14px;
+			}
+			.doc li {
+				margin: 3px 0;
+			}
+			code {
+				font-family: ui-monospace, 'Liberation Mono', monospace;
+				font-size: 12.5px;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<h1>Chet &amp; Lys — design-lab UI/UX</h1>
+			<p class="lead">
+				Phase 1 : audit de l'existant et trois directions visuelles claires et lumineuses, en maquettes HTML/CSS statiques hors-ligne.
+				Aucun fichier runtime Svelte n'est modifié, rien n'est déployé.
+			</p>
+
+			<div class="grid">
+				<article class="card">
+					<h2>1 · Lettre à deux</h2>
+					<p>Carnet de correspondance : papier, encre prune, cachet rose, serif littéraire. Rail latéral sur desktop, onglets de carnet sur mobile.</p>
+					<div class="links">
+						<a href="direction-1-lettre-a-deux/accueil.html">Accueil / chat</a>
+						<a href="direction-1-lettre-a-deux/horloge.html">Notre maison</a>
+					</div>
+				</article>
+				<article class="card">
+					<h2>2 · Jardin de lumière</h2>
+					<p>Maison ouverte sur le jardin : vert sauge, terre cuite, soleil beurre, formes rondes. Barre haute sur desktop, pilule flottante sur mobile.</p>
+					<div class="links">
+						<a href="direction-2-jardin-de-lumiere/accueil.html">Accueil / chat</a>
+						<a href="direction-2-jardin-de-lumiere/horloge.html">Notre maison</a>
+					</div>
+				</article>
+				<article class="card">
+					<h2>3 · Deux ciels</h2>
+					<p>Deux fuseaux comme structure : bleu encre pour Montévrain, abricot pour Phnom Penh. Capsule basse centrée sur desktop, barre nette sur mobile.</p>
+					<div class="links">
+						<a href="direction-3-deux-ciels/accueil.html">Accueil / chat</a>
+						<a href="direction-3-deux-ciels/horloge.html">Notre maison</a>
+					</div>
+				</article>
+			</div>
+
+			<section class="doc">
+				<h2>À lire et vérifier</h2>
+				<ul>
+					<li><a href="RAPPORT.md" style="border: 0; padding: 0; background: none; text-decoration: underline">RAPPORT.md</a> — audit priorisé, 3 directions, recommandation, limites, prochaine étape.</li>
+					<li><code>comparatif.html</code> — tableau comparatif visuel des trois directions.</li>
+					<li><code>captures/</code> — captures mobile 390×844 et desktop 1280×720 de chaque direction, plus <code>comparatif.png</code>.</li>
+					<li><code>evidence/</code> — captures de l'existant (avant) et mesures <code>audit-metrics.json</code>.</li>
+					<li><code>validation/rapport-validation.md</code> — zéro erreur console, zéro requête réseau, contrastes, cibles 44 px, focus, reduced motion, interactions.</li>
+				</ul>
+			</section>
+		</main>
+	</body>
+</html>

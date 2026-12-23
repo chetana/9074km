@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="fr">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Lys — comparatif des 3 directions</title>
+		<style>
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 44px 48px 48px;
+				width: 1440px;
+				background: #f5f3ee;
+				color: #1f252b;
+				font-family: 'Noto Sans', 'Open Sans', system-ui, sans-serif;
+				line-height: 1.45;
+				-webkit-font-smoothing: antialiased;
+			}
+			header {
+				display: flex;
+				align-items: flex-end;
+				justify-content: space-between;
+				gap: 24px;
+				margin-bottom: 30px;
+				padding-bottom: 18px;
+				border-bottom: 1px solid #d8d3c8;
+			}
+			h1 {
+				margin: 0;
+				font-size: 34px;
+				letter-spacing: -0.02em;
+				font-weight: 700;
+			}
+			header p {
+				margin: 6px 0 0;
+				font-size: 14px;
+				color: #5a6570;
+			}
+			.meta {
+				text-align: right;
+				font-size: 12.5px;
+				color: #5a6570;
+				white-space: nowrap;
+			}
+			.cols {
+				display: grid;
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+				gap: 22px;
+			}
+			article {
+				background: #fff;
+				border: 1px solid #ddd8cd;
+				border-radius: 18px;
+				padding: 20px;
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+			}
+			.num {
+				font-size: 11.5px;
+				font-weight: 700;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: #6b7682;
+			}
+			h2 {
+				margin: 0;
+				font-size: 25px;
+				letter-spacing: -0.02em;
+				font-weight: 700;
+			}
+			.concept {
+				margin: 0;
+				font-size: 14px;
+				color: #3e4a55;
+				min-height: 42px;
+			}
+			.pal {
+				display: flex;
+				gap: 5px;
+			}
+			.pal span {
+				height: 26px;
+				flex: 1;
+				border-radius: 6px;
+				border: 1px solid rgba(0, 0, 0, 0.08);
+			}
+			dl {
+				display: grid;
+				grid-template-columns: 64px 1fr;
+				gap: 5px 10px;
+				margin: 0;
+				font-size: 12.5px;
+			}
+			dt {
+				font-weight: 700;
+				color: #6b7682;
+			}
+			dd {
+				margin: 0;
+				color: #2e3944;
+			}
+			.shots {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 10px;
+				margin-top: 4px;
+			}
+			figure {
+				margin: 0;
+			}
+			.shots img {
+				width: 100%;
+				display: block;
+				border-radius: 12px;
+				border: 1px solid #ddd8cd;
+				background: #f7f6f2;
+			}
+			.wide img {
+				width: 100%;
+				display: block;
+				border-radius: 10px;
+				border: 1px solid #ddd8cd;
+			}
+			figcaption {
+				margin-top: 4px;
+				font-size: 11px;
+				color: #6b7682;
+			}
+			footer {
+				margin-top: 20px;
+				font-size: 12px;
+				color: #6b7682;
+			}
+		</style>
+	</head>
+	<body>
+		<header>
+			<div>
+				<h1>Lys — trois directions, même produit</h1>
+				<p>Accueil/chat bilingue et « Notre maison à Montévrain » · maquettes locales hors-ligne · 390×844 et 1280×720</p>
+			</div>
+			<div class="meta">
+				Revue du 23/12/2026<br />
+				vs version prod 1.1.14 · aucun runtime modifié
+			</div>
+		</header>
+
+		<div class="cols">
+			<article>
+				<div class="num">Direction 1</div>
+				<h2>Lettre à deux</h2>
+				<p class="concept">Un carnet de correspondance relié, posé sur la table de la cuisine : papier, encre prune, cachet rose et vert postal.</p>
+				<div class="pal">
+					<span style="background: #f7f0e4" title="#F7F0E4"></span>
+					<span style="background: #fffdf8" title="#FFFDF8"></span>
+					<span style="background: #2f2630" title="#2F2630"></span>
+					<span style="background: #a32e4d" title="#A32E4D"></span>
+					<span style="background: #3f6650" title="#3F6650"></span>
+					<span style="background: #8a5a1e" title="#8A5A1E"></span>
+				</div>
+				<dl>
+					<dt>Typo</dt>
+					<dd>Serif littéraire (Palatino / Noto Serif) + sans humaniste, Khmer Noto Sans/Serif Khmer</dd>
+					<dt>Nav</dt>
+					<dd>Rail latéral papier sur desktop ; onglets de carnet en bas sur mobile</dd>
+					<dt>Matière</dt>
+					<dd>Carte postale illustrée au trait, timbre, sceau ; zéro ombre lourde</dd>
+					<dt>Motion</dt>
+					<dd>Encre : press 120 ms, chevron 180 ms, croix du sceau ; reduced motion = couleurs seules</dd>
+					<dt>Change</dt>
+					<dd>Fond papier constant (plus de ciel sombre), chiffres serif, cibles 44 px</dd>
+				</dl>
+				<div class="shots">
+					<figure><img src="captures/d1-lettre-a-deux-accueil-mobile.png" alt="Lettre à deux, accueil mobile" /><figcaption>Accueil · 390×844</figcaption></figure>
+					<figure><img src="captures/d1-lettre-a-deux-horloge-mobile.png" alt="Lettre à deux, horloge mobile" /><figcaption>Horloge · 390×844</figcaption></figure>
+				</div>
+				<figure class="wide"><img src="captures/d1-lettre-a-deux-accueil-desktop.png" alt="Lettre à deux, accueil desktop" /><figcaption>Accueil · 1280×720</figcaption></figure>
+			</article>
+
+			<article>
+				<div class="num">Direction 2</div>
+				<h2>Jardin de lumière</h2>
+				<p class="concept">La maison ouverte sur le jardin de Montévrain, traversée par le soleil : vert sauge, terre cuite et soleil beurre, formes rondes.</p>
+				<div class="pal">
+					<span style="background: #f4f8ef" title="#F4F8EF"></span>
+					<span style="background: #ffffff" title="#FFFFFF"></span>
+					<span style="background: #22352b" title="#22352B"></span>
+					<span style="background: #2e6a4e" title="#2E6A4E"></span>
+					<span style="background: #a54323" title="#A54323"></span>
+					<span style="background: #ffe08a" title="#FFE08A"></span>
+				</div>
+				<dl>
+					<dt>Typo</dt>
+					<dd>Sans géométrique ronde (URW Gothic / Cantarell) en titres, Noto Sans en texte, Khmer Noto Sans</dd>
+					<dt>Nav</dt>
+					<dd>Barre haute sur desktop ; pilule flottante en bas sur mobile</dd>
+					<dt>Matière</dt>
+					<dd>Illustration du jardin sans contours lourds, plaque d'heure qui chevauche l'image, compteurs en panneau unique</dd>
+					<dt>Motion</dt>
+					<dd>Ressort doux : press 140 ms avec rebond 1.4, chevron 200 ms ; rien en boucle</dd>
+					<dt>Change</dt>
+					<dd>Lumière solaire permanente, compteurs regroupés, palette verte/terracotta à la place du rose sticker</dd>
+				</dl>
+				<div class="shots">
+					<figure><img src="captures/d2-jardin-de-lumiere-accueil-mobile.png" alt="Jardin de lumière, accueil mobile" /><figcaption>Accueil · 390×844</figcaption></figure>
+					<figure><img src="captures/d2-jardin-de-lumiere-horloge-mobile.png" alt="Jardin de lumière, horloge mobile" /><figcaption>Horloge · 390×844</figcaption></figure>
+				</div>
+				<figure class="wide"><img src="captures/d2-jardin-de-lumiere-accueil-desktop.png" alt="Jardin de lumière, accueil desktop" /><figcaption>Accueil · 1280×720</figcaption></figure>
+			</article>
+
+			<article>
+				<div class="num">Direction 3</div>
+				<h2>Deux ciels</h2>
+				<p class="concept">Une fenêtre claire sur les deux fuseaux : bleu encre pour Montévrain, abricot pour Phnom Penh, sans bruit visuel.</p>
+				<div class="pal">
+					<span style="background: #f6fafc" title="#F6FAFC"></span>
+					<span style="background: #ffffff" title="#FFFFFF"></span>
+					<span style="background: #182a40" title="#182A40"></span>
+					<span style="background: #1f4e73" title="#1F4E73"></span>
+					<span style="background: #e1f0f9" title="#E1F0F9"></span>
+					<span style="background: #ffd9a3" title="#FFD9A3"></span>
+					<span style="background: #a84327" title="#A84327"></span>
+				</div>
+				<dl>
+					<dt>Typo</dt>
+					<dd>Sans nette (Nimbus Sans / Helvetica) très serrée en titres et chiffres, Noto Sans, Khmer Noto Sans</dd>
+					<dt>Nav</dt>
+					<dd>Capsule flottante centrée en bas sur desktop, barre nette à indicateur haut sur mobile</dd>
+					<dt>Matière</dt>
+					<dd>Horizon coupé en deux ciels, double horloge côte à côte, bandeau deux fuseaux dans le chat</dd>
+					<dt>Motion</dt>
+					<dd>Précise : press 120 ms, chevron 160 ms, toast 150 ms ; zéro animation en boucle</dd>
+					<dt>Change</dt>
+					<dd>Le couple de fuseaux devient la structure visuelle, plus de cartes roses empilées</dd>
+				</dl>
+				<div class="shots">
+					<figure><img src="captures/d3-deux-ciels-accueil-mobile.png" alt="Deux ciels, accueil mobile" /><figcaption>Accueil · 390×844</figcaption></figure>
+					<figure><img src="captures/d3-deux-ciels-horloge-mobile.png" alt="Deux ciels, horloge mobile" /><figcaption>Horloge · 390×844</figcaption></figure>
+				</div>
+				<figure class="wide"><img src="captures/d3-deux-ciels-accueil-desktop.png" alt="Deux ciels, accueil desktop" /><figcaption>Accueil · 1280×720</figcaption></figure>
+			</article>
+		</div>
+
+		<footer>
+			Liens locaux : chaque direction vit dans son dossier (<code>accueil.html</code>, <code>horloge.html</code>), polices khmer embarquées, aucune requête réseau.
+			Validation automatisée : <code>validation/rapport-validation.md</code> · Audit et recommandation : <code>RAPPORT.md</code>.
+		</footer>
+	</body>
+</html>
