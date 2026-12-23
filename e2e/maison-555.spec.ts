@@ -173,7 +173,7 @@ for (const vp of VIEWPORTS) {
 				expect(anim.breatheCheDur).not.toBe(anim.breatheLysDur);
 
 				// Phnom Penh : +6h en hiver (UTC+1 → UTC+7), état jour/nuit selon l'heure locale.
-				await expect(page.locator('.pp-card')).toContainText('Phnom Penh');
+				await expect(page.locator('.pp-strip')).toContainText('Phnom Penh');
 				await expect(page.locator('.pp-time')).toHaveText(p.ppTime);
 				await expect(page.locator('.pp-status')).toContainText(p.ppStatus);
 
@@ -255,39 +255,67 @@ for (const vp of VIEWPORTS) {
 			expect(errors).toEqual([]);
 		});
 
-		test('Ensemble depuis : modification, validation et persistance localStorage', async ({ page }) => {
+		test('deux compteurs (En France + Ensemble) : défauts, modification indépendante, persistance', async ({ page }) => {
 			const errors = trackErrors(page);
 			await mockApis(page);
 			await page.clock.setFixedTime(new Date('2026-12-23T13:00:00+01:00'));
 			await page.goto('/horloge');
 
-			// Défaut : 02/11/2026, 51 jours au 23/12/2026.
-			await expect(page.locator('.since-days')).toHaveText('51');
-			await expect(page.locator('.since-detail')).toHaveText('1 mois 21 jours');
-			await expect(page.locator('.since-start')).toContainText('2 novembre 2026');
+			const arrival = page.locator('.arrival-card');
+			const couple = page.locator('.couple-card');
 
-			await page.getByRole('button', { name: 'Modifier la date de début' }).click();
-			const dateInput = page.locator('.since-card input[type="date"]');
-			await expect(dateInput).toBeVisible();
-			await dateInput.fill('2026-12-01');
-			await page.getByRole('button', { name: 'Enregistrer la date' }).click();
-			await expect(page.locator('.since-days')).toHaveText('22');
-			await expect(page.locator('.since-detail')).toHaveText('22 jours');
-			await expect(page.locator('.since-start')).toContainText('1 décembre 2026');
-			const stored = await page.evaluate(() => localStorage.getItem('lys_maison_together_v1'));
-			expect(stored).toBe('2026-12-01');
+			// Défauts au 23/12/2026 : En France depuis le 02/11/2026 (51 j), Ensemble depuis le 13/01/2026 (344 j).
+			await expect(arrival).toContainText('En France depuis');
+			await expect(arrival.locator('.since-days')).toHaveText('51');
+			await expect(arrival.locator('.since-detail')).toHaveText('1 mois 21 jours');
+			await expect(arrival.locator('.since-start')).toContainText('2 novembre 2026');
+			await expect(couple).toContainText('Ensemble depuis');
+			await expect(couple.locator('.since-days')).toHaveText('344');
+			await expect(couple.locator('.since-detail')).toHaveText('11 mois 10 jours');
+			await expect(couple.locator('.since-start')).toContainText('13 janvier 2026');
+			await shot(page, `${vp.label}-compteurs`);
 
-			// Persiste après rechargement.
+			// Modification du seul compteur « En France depuis ».
+			await page.getByRole('button', { name: "Modifier la date d'arrivée en France" }).click();
+			const arrivalInput = arrival.locator('input[type="date"]');
+			await expect(arrivalInput).toBeVisible();
+			await arrivalInput.fill('2026-12-01');
+			await page.getByRole('button', { name: "Enregistrer la date d'arrivée en France" }).click();
+			await expect(arrival.locator('.since-days')).toHaveText('22');
+			await expect(arrival.locator('.since-detail')).toHaveText('22 jours');
+			await expect(arrival.locator('.since-start')).toContainText('1 décembre 2026');
+			// L'ancien compteur n'est pas mélangé.
+			await expect(couple.locator('.since-days')).toHaveText('344');
+			await expect(couple.locator('.since-start')).toContainText('13 janvier 2026');
+			expect(await page.evaluate(() => localStorage.getItem('lys_maison_together_v1'))).toBe('2026-12-01');
+			expect(await page.evaluate(() => localStorage.getItem('lys_maison_couple_v1'))).toBeNull();
+
+			// Modification du seul ancien compteur « Ensemble depuis ».
+			await page.getByRole('button', { name: 'Modifier la date de début de notre histoire' }).click();
+			const coupleInput = couple.locator('input[type="date"]');
+			await coupleInput.fill('2026-01-01');
+			await page.getByRole('button', { name: 'Enregistrer la date de début de notre histoire' }).click();
+			await expect(couple.locator('.since-days')).toHaveText('356');
+			await expect(couple.locator('.since-detail')).toHaveText('11 mois 22 jours');
+			await expect(couple.locator('.since-start')).toContainText('1 janvier 2026');
+			await expect(arrival.locator('.since-days')).toHaveText('22');
+			expect(await page.evaluate(() => localStorage.getItem('lys_maison_couple_v1'))).toBe('2026-01-01');
+			await shot(page, `${vp.label}-compteurs-modifies`);
+
+			// Persistance indépendante après rechargement.
 			await page.clock.setFixedTime(new Date('2026-12-23T13:00:00+01:00'));
 			await page.reload();
-			await expect(page.locator('.since-days')).toHaveText('22');
-			await expect(page.locator('.since-start')).toContainText('1 décembre 2026');
+			await expect(page.locator('.arrival-card .since-days')).toHaveText('22');
+			await expect(page.locator('.arrival-card .since-start')).toContainText('1 décembre 2026');
+			await expect(page.locator('.couple-card .since-days')).toHaveText('356');
+			await expect(page.locator('.couple-card .since-start')).toContainText('1 janvier 2026');
 
-			// Annulation d'une saisie non enregistrée : la valeur reste celle sauvegardée.
-			await page.getByRole('button', { name: 'Modifier la date de début' }).click();
-			await page.locator('.since-card input[type="date"]').fill('2026-12-20');
-			await page.getByRole('button', { name: 'Annuler' }).click();
-			await expect(page.locator('.since-days')).toHaveText('22');
+			// Annulation sur le compteur arrivée : ne touche ni l'un ni l'autre.
+			await page.getByRole('button', { name: "Modifier la date d'arrivée en France" }).click();
+			await page.locator('.arrival-card input[type="date"]').fill('2026-12-20');
+			await page.getByRole('button', { name: "Annuler la date d'arrivée en France" }).click();
+			await expect(page.locator('.arrival-card .since-days')).toHaveText('22');
+			await expect(page.locator('.couple-card .since-days')).toHaveText('356');
 
 			await expectNoHorizontalOverflow(page);
 			expect(errors).toEqual([]);

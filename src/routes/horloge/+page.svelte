@@ -6,12 +6,12 @@
 	import MaisonScene from '$lib/MaisonScene.svelte';
 	import { skyAt } from '$lib/sky';
 	import {
-		DEFAULT_FEASTS, PP_TZ, DEFAULT_TOGETHER_DATE, MAX_FEASTS, PHASE_LABELS,
+		DEFAULT_FEASTS, PP_TZ, DEFAULT_TOGETHER_DATE, DEFAULT_COUPLE_DATE, MAX_FEASTS, PHASE_LABELS,
 		parisHour, maisonSkyAt, lampsLitAt, starsOpacityAt, zonedParts,
 		formatTime, formatTimeShort, formatDateFr, formatDateKh,
 		togetherSince, togetherDetail, formatCivilFr,
 		daysUntilNextFeast, formatFeastDateFr, formatFeastDateKh,
-		loadTogetherDate, saveTogetherDate,
+		loadTogetherDate, saveTogetherDate, loadCoupleDate, saveCoupleDate,
 		loadFeasts, saveFeasts, sanitizeLabel, isValidIsoDate, makeFeastId,
 		type Feast,
 	} from '$lib/maison';
@@ -27,11 +27,17 @@
 		}, delay);
 	}
 
-	// ── « Ensemble depuis » ──────────────────────────────────────────────
+	// ── « En France depuis » (arrivée de Lys — nouveau compteur) ─────────
 	let togetherDate = $state(DEFAULT_TOGETHER_DATE);
 	let editingTogether = $state(false);
 	let togetherDraft = $state(DEFAULT_TOGETHER_DATE);
 	let togetherError = $state('');
+
+	// ── « Ensemble depuis » (ancien compteur, depuis le début) ──────────
+	let coupleDate = $state(DEFAULT_COUPLE_DATE);
+	let editingCouple = $state(false);
+	let coupleDraft = $state(DEFAULT_COUPLE_DATE);
+	let coupleError = $state('');
 
 	// ── Dates à fêter ────────────────────────────────────────────────────
 	let feasts = $state<Feast[]>(DEFAULT_FEASTS.map((f) => ({ ...f })));
@@ -46,6 +52,8 @@
 		scheduleTick();
 		togetherDate = loadTogetherDate();
 		togetherDraft = togetherDate;
+		coupleDate = loadCoupleDate();
+		coupleDraft = coupleDate;
 		feasts = loadFeasts();
 	});
 
@@ -72,6 +80,8 @@
 
 	const together = $derived(togetherSince(togetherDate, now));
 	const togetherSinceLabel = $derived(formatCivilFr(togetherDate));
+	const couple = $derived(togetherSince(coupleDate, now));
+	const coupleSinceLabel = $derived(formatCivilFr(coupleDate));
 
 	const feastRows = $derived(
 		feasts
@@ -99,6 +109,28 @@
 	function cancelTogetherEdit() {
 		editingTogether = false;
 		togetherError = '';
+	}
+
+	function openCoupleEdit() {
+		coupleDraft = coupleDate;
+		coupleError = '';
+		editingCouple = true;
+	}
+
+	function saveCoupleEdit() {
+		if (!isValidIsoDate(coupleDraft)) {
+			coupleError = 'Choisissez une date valide.';
+			return;
+		}
+		coupleDate = coupleDraft;
+		saveCoupleDate(coupleDate);
+		editingCouple = false;
+		coupleError = '';
+	}
+
+	function cancelCoupleEdit() {
+		editingCouple = false;
+		coupleError = '';
 	}
 
 	function openAddFeast() {
@@ -193,13 +225,13 @@
 
 		<div class="side">
 			<div class="mini-grid">
-				<!-- Ensemble depuis -->
-				<section class="mini-card since-card" aria-label="Ensemble depuis">
+				<!-- En France depuis (arrivée de Lys — nouveau compteur) -->
+				<section class="mini-card since-card arrival-card" aria-label="En France depuis">
 					<div class="card-head">
-						<span class="card-ico"><Heart size={15} strokeWidth={1.9} /></span>
+						<span class="card-ico"><MapPin size={15} strokeWidth={1.9} /></span>
 						<div class="card-head-txt">
-							<h2>Ensemble depuis</h2>
-							<span class="kh-sub" lang="km">នៅជាមួយគ្នាតាំងពី</span>
+							<h2>En France depuis</h2>
+							<span class="kh-sub" lang="km">នៅបារាំងតាំងពី</span>
 						</div>
 					</div>
 
@@ -212,12 +244,12 @@
 								class="date-input"
 								type="date"
 								bind:value={togetherDraft}
-								aria-label="Date de début"
+								aria-label="Date d'arrivée en France"
 							/>
-							<button type="submit" class="icon-btn primary" aria-label="Enregistrer la date">
+							<button type="submit" class="icon-btn primary" aria-label="Enregistrer la date d'arrivée en France">
 								<Check size={16} strokeWidth={2} />
 							</button>
-							<button type="button" class="icon-btn" onclick={cancelTogetherEdit} aria-label="Annuler">
+							<button type="button" class="icon-btn" onclick={cancelTogetherEdit} aria-label="Annuler la date d'arrivée en France">
 								<X size={16} strokeWidth={2} />
 							</button>
 						</form>
@@ -241,7 +273,7 @@
 								type="button"
 								class="edit-link"
 								onclick={openTogetherEdit}
-								aria-label="Modifier la date de début"
+								aria-label="Modifier la date d'arrivée en France"
 							>
 								<Pencil size={13} strokeWidth={1.9} /> Modifier
 							</button>
@@ -249,35 +281,87 @@
 					{/if}
 				</section>
 
-				<!-- Phnom Penh -->
-				<section
-					class="mini-card pp-card"
-					aria-label="Heure à Phnom Penh"
-					style:--pp-top={ppSky.top}
-					style:--pp-mid={ppSky.mid}
-					style:--pp-bot={ppSky.bot}
-				>
+				<!-- Ensemble depuis (ancien compteur, depuis le début) -->
+				<section class="mini-card since-card couple-card" aria-label="Ensemble depuis">
 					<div class="card-head">
-						<span class="card-ico"><MapPin size={15} strokeWidth={1.9} /></span>
+						<span class="card-ico"><Heart size={15} strokeWidth={1.9} /></span>
 						<div class="card-head-txt">
-							<h2>Phnom Penh</h2>
-							<span class="kh-sub" lang="km">ភ្នំពេញ</span>
+							<h2>Ensemble depuis</h2>
+							<span class="kh-sub" lang="km">នៅជាមួយគ្នាតាំងពី</span>
 						</div>
 					</div>
-					<div class="pp-body">
-						<span class="pp-time">{ppParts.time}</span>
-						<span class="pp-status">
-							{#if ppParts.isDay}
-								<Sun size={14} strokeWidth={1.9} />
-							{:else}
-								<Moon size={14} strokeWidth={1.9} />
-							{/if}
-							<span>{ppParts.isDay ? 'Jour' : 'Nuit'}</span>
-							<span lang="km">{ppParts.isDay ? 'ថ្ងៃ' : 'យប់'}</span>
-						</span>
-					</div>
+
+					{#if editingCouple}
+						<form
+							class="inline-form"
+							onsubmit={(e) => { e.preventDefault(); saveCoupleEdit(); }}
+						>
+							<input
+								class="date-input"
+								type="date"
+								bind:value={coupleDraft}
+								aria-label="Date de début de notre histoire"
+							/>
+							<button type="submit" class="icon-btn primary" aria-label="Enregistrer la date de début de notre histoire">
+								<Check size={16} strokeWidth={2} />
+							</button>
+							<button type="button" class="icon-btn" onclick={cancelCoupleEdit} aria-label="Annuler la date de début de notre histoire">
+								<X size={16} strokeWidth={2} />
+							</button>
+						</form>
+						{#if coupleError}<p class="form-err">{coupleError}</p>{/if}
+					{:else}
+						<div class="since-body">
+							<div class="since-main">
+								<strong class="since-days">{couple.days}</strong>
+								<span class="since-unit">
+									{couple.days > 1 ? 'jours' : 'jour'}
+									<span lang="km">ថ្ងៃ</span>
+								</span>
+							</div>
+							<p class="since-detail">
+								{couple.future ? `À partir du ${coupleSinceLabel}` : togetherDetail(couple)}
+							</p>
+						</div>
+						<div class="since-foot">
+							<span class="since-start">Depuis le {coupleSinceLabel}</span>
+							<button
+								type="button"
+								class="edit-link"
+								onclick={openCoupleEdit}
+								aria-label="Modifier la date de début de notre histoire"
+							>
+								<Pencil size={13} strokeWidth={1.9} /> Modifier
+							</button>
+						</div>
+					{/if}
 				</section>
 			</div>
+
+			<!-- Phnom Penh (encart discret, une ligne) -->
+			<section
+				class="pp-strip"
+				aria-label="Heure à Phnom Penh"
+				style:--pp-top={ppSky.top}
+				style:--pp-mid={ppSky.mid}
+				style:--pp-bot={ppSky.bot}
+			>
+				<span class="pp-pin"><MapPin size={15} strokeWidth={1.9} /></span>
+				<div class="pp-name">
+					<h2>Phnom Penh</h2>
+					<span class="kh-sub" lang="km">ភ្នំពេញ</span>
+				</div>
+				<span class="pp-time">{ppParts.time}</span>
+				<span class="pp-status">
+					{#if ppParts.isDay}
+						<Sun size={14} strokeWidth={1.9} />
+					{:else}
+						<Moon size={14} strokeWidth={1.9} />
+					{/if}
+					<span>{ppParts.isDay ? 'Jour' : 'Nuit'}</span>
+					<span lang="km">{ppParts.isDay ? 'ថ្ងៃ' : 'យប់'}</span>
+				</span>
+			</section>
 
 			<!-- Dates à fêter -->
 			<section class="feasts-card" aria-label="Dates à fêter">
@@ -682,41 +766,62 @@
 		color: #A63D4E;
 	}
 
-	/* Phnom Penh */
-	.pp-card {
+	/* Phnom Penh (une ligne discrète) */
+	.pp-strip {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 7px 11px;
+		border-radius: var(--radius-xl);
+		border: 1px solid var(--border-soft);
+		box-shadow: var(--shadow-sm);
 		background:
-			linear-gradient(160deg, color-mix(in srgb, var(--pp-top) 22%, var(--surface)) 0%, color-mix(in srgb, var(--pp-mid) 12%, var(--surface)) 55%, var(--surface) 100%);
+			linear-gradient(160deg, color-mix(in srgb, var(--pp-top) 20%, var(--surface)) 0%, color-mix(in srgb, var(--pp-mid) 10%, var(--surface)) 55%, var(--surface) 100%);
+		min-width: 0;
 	}
 
-	.pp-body {
+	.pp-pin {
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border-radius: 9px;
+		background: color-mix(in srgb, var(--accent) 12%, transparent);
+		color: var(--accent-text);
+		flex-shrink: 0;
+	}
+
+	.pp-name {
 		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		margin-top: 6px;
+		align-items: baseline;
+		gap: 6px;
+		flex-wrap: wrap;
+		flex: 1;
+		min-width: 0;
 	}
 
 	.pp-time {
 		font-family: var(--font-display);
-		font-size: 1.9rem;
+		font-size: 1.35rem;
 		font-weight: 700;
 		line-height: 1;
 		color: var(--accent-text);
 		font-variant-numeric: tabular-nums;
+		flex-shrink: 0;
 	}
 
 	.pp-status {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
-		width: fit-content;
-		margin-top: 2px;
-		padding: 2px 8px;
+		gap: 4px;
+		padding: 2px 7px;
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--surface) 72%, transparent);
 		border: 1px solid var(--border-soft);
 		font-size: var(--fs-sm);
 		font-weight: 600;
 		color: var(--text-secondary);
+		flex-shrink: 0;
 	}
 	.pp-status [lang='km'] {
 		font-size: var(--fs-base);

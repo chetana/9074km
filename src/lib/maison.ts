@@ -10,6 +10,9 @@ export const MAISON_TZ = 'Europe/Paris';
 export const PP_TZ = 'Asia/Phnom_Penh';
 export const DEFAULT_TOGETHER_DATE = '2026-11-02';
 export const TOGETHER_STORAGE_KEY = 'lys_maison_together_v1';
+/** Ancien compteur « ensemble » (avant l'arrivée en France) : date de départ historique (i18n.COUPLE_START). */
+export const DEFAULT_COUPLE_DATE = '2026-01-13';
+export const COUPLE_STORAGE_KEY = 'lys_maison_couple_v1';
 export const FEASTS_STORAGE_KEY = 'lys_maison_feasts_v1';
 
 export type SkyPhase = 'dawn' | 'day' | 'dusk' | 'night';
@@ -325,24 +328,42 @@ function defaultStorage(): StorageLike | undefined {
 	}
 }
 
-export function loadTogetherDate(storage: StorageLike | undefined = defaultStorage()): string {
-	if (!storage) return DEFAULT_TOGETHER_DATE;
+function loadDateSetting(key: string, fallback: string, storage: StorageLike | undefined): string {
+	if (!storage) return fallback;
 	try {
-		const raw = storage.getItem(TOGETHER_STORAGE_KEY);
+		const raw = storage.getItem(key);
 		if (raw && isValidIsoDate(raw)) return raw;
 	} catch { /* stockage inaccessible */ }
-	return DEFAULT_TOGETHER_DATE;
+	return fallback;
 }
 
-export function saveTogetherDate(dateIso: string, storage: StorageLike | undefined = defaultStorage()): boolean {
+function saveDateSetting(key: string, dateIso: string, storage: StorageLike | undefined): boolean {
 	if (!isValidIsoDate(dateIso)) return false;
 	if (!storage) return false;
 	try {
-		storage.setItem(TOGETHER_STORAGE_KEY, dateIso);
+		storage.setItem(key, dateIso);
 		return true;
 	} catch {
 		return false;
 	}
+}
+
+/** Compteur « En France depuis » (arrivée de Lys, 02/11/2026 par défaut) — réglage localStorage indépendant. */
+export function loadTogetherDate(storage: StorageLike | undefined = defaultStorage()): string {
+	return loadDateSetting(TOGETHER_STORAGE_KEY, DEFAULT_TOGETHER_DATE, storage);
+}
+
+export function saveTogetherDate(dateIso: string, storage: StorageLike | undefined = defaultStorage()): boolean {
+	return saveDateSetting(TOGETHER_STORAGE_KEY, dateIso, storage);
+}
+
+/** Ancien compteur « Ensemble depuis » (depuis le début, 13/01/2026 par défaut) — réglage localStorage indépendant. */
+export function loadCoupleDate(storage: StorageLike | undefined = defaultStorage()): string {
+	return loadDateSetting(COUPLE_STORAGE_KEY, DEFAULT_COUPLE_DATE, storage);
+}
+
+export function saveCoupleDate(dateIso: string, storage: StorageLike | undefined = defaultStorage()): boolean {
+	return saveDateSetting(COUPLE_STORAGE_KEY, dateIso, storage);
 }
 
 export function sanitizeLabel(raw: unknown): string | null {

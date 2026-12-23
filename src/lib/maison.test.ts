@@ -3,6 +3,8 @@ import {
 	MAISON_TZ,
 	PP_TZ,
 	DEFAULT_TOGETHER_DATE,
+	DEFAULT_COUPLE_DATE,
+	COUPLE_STORAGE_KEY,
 	TOGETHER_STORAGE_KEY,
 	FEASTS_STORAGE_KEY,
 	MAISON_STOPS,
@@ -28,6 +30,8 @@ import {
 	sanitizeFeasts,
 	loadTogetherDate,
 	saveTogetherDate,
+	loadCoupleDate,
+	saveCoupleDate,
 	loadFeasts,
 	saveFeasts,
 	type StorageLike,
@@ -223,6 +227,28 @@ describe('compteur « Ensemble depuis »', () => {
 	});
 });
 
+describe('ancien compteur « Ensemble depuis » (depuis le début)', () => {
+	const now = new Date('2026-12-23T12:00:00Z'); // 13h à Paris
+
+	it('conserve la date de départ historique du 13/01/2026 et le total de jours d\'avant', () => {
+		expect(DEFAULT_COUPLE_DATE).toBe('2026-01-13');
+		const info = togetherSince(DEFAULT_COUPLE_DATE, now);
+		expect(info.days).toBe(344);
+		expect(info).toMatchObject({ years: 0, months: 11, daysRemainder: 10, future: false });
+		expect(togetherDetail(info)).toBe('11 mois 10 jours');
+		expect(formatCivilFr(DEFAULT_COUPLE_DATE)).toBe('13 janvier 2026');
+	});
+
+	it('est distinct du compteur d\'arrivée en France (02/11/2026)', () => {
+		expect(DEFAULT_COUPLE_DATE).not.toBe(DEFAULT_TOGETHER_DATE);
+		expect(togetherSince(DEFAULT_TOGETHER_DATE, now).days).toBe(51);
+	});
+
+	it('reste à 0 et signale « à venir » si la date est dans le futur', () => {
+		expect(togetherSince('2027-01-01', now)).toMatchObject({ days: 0, future: true });
+	});
+});
+
 describe('compte à rebours de dates à fêter', () => {
 	const now = new Date('2026-12-23T12:00:00Z');
 
@@ -253,6 +279,7 @@ describe('persistance localStorage', () => {
 	it('part des valeurs par défaut quand rien n\'est stocké', () => {
 		const s = memStorage();
 		expect(loadTogetherDate(s)).toBe('2026-11-02');
+		expect(loadCoupleDate(s)).toBe('2026-01-13');
 		expect(loadFeasts(s).map((f) => f.id)).toEqual(['noel', 'nouvel-an']);
 	});
 
@@ -265,8 +292,21 @@ describe('persistance localStorage', () => {
 		expect(loadTogetherDate(s)).toBe('2026-12-01');
 	});
 
-	it('retombe sur le défaut si la date stockée est corrompue', () => {
+	it('sauvegarde la date de l\'ancien compteur séparément, sans mélanger les deux réglages', () => {
+		const s = memStorage();
+		expect(saveTogetherDate('2026-12-01', s)).toBe(true);
+		expect(saveCoupleDate('2026-01-01', s)).toBe(true);
+		expect(s.data.get(TOGETHER_STORAGE_KEY)).toBe('2026-12-01');
+		expect(s.data.get(COUPLE_STORAGE_KEY)).toBe('2026-01-01');
+		expect(loadTogetherDate(s)).toBe('2026-12-01');
+		expect(loadCoupleDate(s)).toBe('2026-01-01');
+		expect(saveCoupleDate('2026-02-30', s)).toBe(false);
+		expect(loadCoupleDate(s)).toBe('2026-01-01');
+	});
+
+	it('retombe sur le défaut de chaque compteur si sa date stockée est corrompue', () => {
 		expect(loadTogetherDate(memStorage({ [TOGETHER_STORAGE_KEY]: 'n\'importe quoi' }))).toBe('2026-11-02');
+		expect(loadCoupleDate(memStorage({ [COUPLE_STORAGE_KEY]: '2026-02-30' }))).toBe('2026-01-13');
 	});
 
 	it('sauvegarde une liste de dates à fêter, y compris vide (suppression de tout)', () => {
