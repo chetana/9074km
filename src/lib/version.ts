@@ -1,2 +1,2 @@
 // Bump patch +1 a chaque deploiement (via deploy.sh).
-export const APP_VERSION = '1.1.12';
+export const APP_VERSION = '1.1.13';
