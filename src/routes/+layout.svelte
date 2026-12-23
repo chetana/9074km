@@ -9,7 +9,7 @@
 	import { APP_VERSION } from '$lib/version';
 	import { unreadCount } from '$lib/unreadStore';
 	import Sky from '$lib/Sky.svelte';
-	import { Clock, MessageCircle, Vault, BookOpen } from 'lucide-svelte';
+	import { Clock, MessageCircle, Vault, BookOpen, Gamepad2 } from 'lucide-svelte';
 
 	let { data, children } = $props();
 
@@ -93,12 +93,14 @@
 		} catch { /* hors-ligne ou erreur réseau → on ignore */ }
 	}
 
-	type Tab = { path: string; Icon: typeof Clock; label: string; kh: string };
+	type Tab = { path: string; Icon: typeof Clock; label: string; kh: string; match?: string[] };
 	const tabs: Tab[] = [
 		{ path: '/horloge',   Icon: Clock,         label: 'Horloge',   kh: 'នាឡិកា' },
 		{ path: '/chat',      Icon: MessageCircle, label: 'Chat',      kh: 'ជជែក'   },
 		{ path: '/coffre',    Icon: Vault,         label: 'Coffre',    kh: 'ប្រអប់'  },
 		{ path: '/apprendre', Icon: BookOpen,      label: 'Apprendre', kh: 'រៀន'    },
+		// Un seul onglet discret pour les deux espaces « fun » (Scénarios + Histoires), chacun sur sa route.
+		{ path: '/scenarios', Icon: Gamepad2,      label: 'Jouer',     kh: 'លេង', match: ['/scenarios', '/histoires'] },
 	];
 
 	function onTab(path: string, active: boolean) {
@@ -129,7 +131,7 @@
 	<div class="nav-dock glass" bind:this={dockEl}>
 		<nav class="dock-bar">
 			{#each tabs as tab, i}
-				{@const active = $page.url.pathname.startsWith(tab.path)}
+				{@const active = (tab.match ?? [tab.path]).some(p => $page.url.pathname.startsWith(p))}
 				<button
 					class="dock-tab"
 					class:active
