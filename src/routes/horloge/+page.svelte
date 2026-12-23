@@ -1,596 +1,506 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { toZonedTime, format } from 'date-fns-tz';
-	import { fr } from 'date-fns/locale';
-	import { getStatus, getDaysTogether, TZ_PARIS, TZ_PP, DISTANCE_KM } from '$lib/i18n';
-	import Flag from '$lib/Flag.svelte';
-	import { Plane } from 'lucide-svelte';
-	import { ARRIVAL_PARIS, getCountdown, showArrivalCard, getJourney } from '$lib/countdown';
-	import { skyAt, type SkyColors } from '$lib/sky';
+	import {
+		MapPin, Heart, CalendarDays, Pencil, Check, X, Plus, Trash2, Moon, Sun,
+	} from 'lucide-svelte';
+	import MaisonScene from '$lib/MaisonScene.svelte';
+	import { skyAt } from '$lib/sky';
+	import {
+		DEFAULT_FEASTS, PP_TZ, DEFAULT_TOGETHER_DATE, MAX_FEASTS, PHASE_LABELS,
+		parisHour, maisonSkyAt, lampsLitAt, starsOpacityAt, zonedParts,
+		formatTime, formatTimeShort, formatDateFr, formatDateKh,
+		togetherSince, togetherDetail, formatCivilFr,
+		daysUntilNextFeast, formatFeastDateFr, formatFeastDateKh,
+		loadTogetherDate, saveTogetherDate,
+		loadFeasts, saveFeasts, sanitizeLabel, isValidIsoDate, makeFeastId,
+		type Feast,
+	} from '$lib/maison';
 
 	let now = $state(new Date());
-	let interval: ReturnType<typeof setInterval>;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	function scheduleTick() {
+		const delay = 1000 - (Date.now() % 1000);
+		timer = setTimeout(() => {
+			now = new Date();
+			scheduleTick();
+		}, delay);
+	}
+
+	// ── « Ensemble depuis » ──────────────────────────────────────────────
+	let togetherDate = $state(DEFAULT_TOGETHER_DATE);
+	let editingTogether = $state(false);
+	let togetherDraft = $state(DEFAULT_TOGETHER_DATE);
+	let togetherError = $state('');
+
+	// ── Dates à fêter ────────────────────────────────────────────────────
+	let feasts = $state<Feast[]>(DEFAULT_FEASTS.map((f) => ({ ...f })));
+	let feastFormOpen = $state(false);
+	let feastEditId = $state<string | null>(null);
+	let feastLabel = $state('');
+	let feastDate = $state('');
+	let feastError = $state('');
 
 	onMount(() => {
-		interval = setInterval(() => (now = new Date()), 1000);
+		now = new Date();
+		scheduleTick();
+		togetherDate = loadTogetherDate();
+		togetherDraft = togetherDate;
+		feasts = loadFeasts();
 	});
 
-	onDestroy(() => clearInterval(interval));
-
-	const paris = $derived(toZonedTime(now, TZ_PARIS));
-	const pp = $derived(toZonedTime(now, TZ_PP));
-	const daysTogether = $derived(getDaysTogether(now));
-
-	// Compte à rebours de l'arrivée de Lys à Paris (2 novembre 2026) — carte visible jusqu'à 7 jours après.
-	const countdown = $derived(getCountdown(now));
-	const arrivalVisible = $derived(showArrivalCard(countdown));
-	const pad2 = (n: number) => String(n).padStart(2, '0');
-
-	// Trajet Phnom Penh → Paris : l'avion avance sur l'arc de la mini-carte (position lue sur le tracé SVG
-	// lui-même, donc exactement sur la ligne), les points du calendrier se remplissent jour après jour.
-	const journey = $derived(getJourney(now));
-	let arcEl: SVGPathElement | undefined = $state();
-	const plane = $derived.by(() => {
-		if (!arcEl) return { x: 680, y: 160, a: 180 };
-		const len = arcEl.getTotalLength();
-		const d = journey.progress * len;
-		const p0 = arcEl.getPointAtLength(Math.max(0, d - 1));
-		const p1 = arcEl.getPointAtLength(Math.min(len, d + 1));
-		return { x: p1.x, y: p1.y, a: (Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180) / Math.PI };
+	onDestroy(() => {
+		if (timer) clearTimeout(timer);
 	});
 
-	const parisStatus = $derived(getStatus(paris.getHours()));
-	const ppStatus = $derived(getStatus(pp.getHours()));
-	const hourDiff = $derived(Math.round((pp.getTime() - paris.getTime()) / 3_600_000));
+	const hour = $derived(parisHour(now));
+	const sky = $derived(maisonSkyAt(hour));
+	const phase = $derived(sky.phase);
+	const phaseLabel = $derived(PHASE_LABELS[phase]);
+	const lit = $derived(lampsLitAt(hour));
+	const starsOpacity = $derived(starsOpacityAt(hour));
 
-	// Chaque carte devient une fenêtre sur son ciel local (même mécanisme que Sky.svelte, réutilisé
-	// via sky.ts) — plan de modernisation P5, 22/09/2026. Auparavant les deux cartes étaient des
-	// surfaces blanches opaques qui masquaient Sky, alors que l'écran compare justement les deux
-	// fuseaux : le ciel local de chaque ville y a plus sa place que sur n'importe quel autre écran.
-	const parisHour = $derived(paris.getHours() + paris.getMinutes() / 60);
-	const kpHour = $derived(pp.getHours() + pp.getMinutes() / 60);
-	function cardSky(hour: number, side: 'paris' | 'kp'): SkyColors {
-		return skyAt(hour, side);
+	const timeStr = $derived(formatTime(now));
+	const dateFr = $derived(formatDateFr(now));
+	const dateKh = $derived(formatDateKh(now));
+
+	const ppParts = $derived.by(() => {
+		const p = zonedParts(now, PP_TZ);
+		return { hour: p.hour + p.minute / 60, time: formatTimeShort(now, PP_TZ), isDay: p.hour >= 6 && p.hour < 18 };
+	});
+	const ppSky = $derived(skyAt(ppParts.hour, 'kp'));
+
+	const together = $derived(togetherSince(togetherDate, now));
+	const togetherSinceLabel = $derived(formatCivilFr(togetherDate));
+
+	const feastRows = $derived(
+		feasts
+			.map((f) => ({ ...f, next: daysUntilNextFeast(f.date, now) }))
+			.sort((a, b) => (a.next?.days ?? 9999) - (b.next?.days ?? 9999)),
+	);
+
+	function openTogetherEdit() {
+		togetherDraft = togetherDate;
+		togetherError = '';
+		editingTogether = true;
 	}
 
-	function fmtTime(d: Date) {
-		return format(d, 'HH:mm:ss');
+	function saveTogetherEdit() {
+		if (!isValidIsoDate(togetherDraft)) {
+			togetherError = 'Choisissez une date valide.';
+			return;
+		}
+		togetherDate = togetherDraft;
+		saveTogetherDate(togetherDate);
+		editingTogether = false;
+		togetherError = '';
 	}
 
-	function fmtDate(d: Date, tz: string) {
-		return format(toZonedTime(d, tz), "EEEE d MMMM", { locale: fr, timeZone: tz });
+	function cancelTogetherEdit() {
+		editingTogether = false;
+		togetherError = '';
 	}
 
-	// « 2 nov. » (date courte d'arrivée, fuseau de Paris)
-	function fmtShortDate(d: Date) {
-		return format(toZonedTime(d, TZ_PARIS), 'd MMM', { locale: fr });
+	function openAddFeast() {
+		feastEditId = null;
+		feastLabel = '';
+		feastDate = '';
+		feastError = '';
+		feastFormOpen = true;
 	}
 
-	function fmtDateKh(d: Date, tz: string) {
-		const zoned = toZonedTime(d, tz);
-		const KH_DAYS = ['អាទិត្យ', 'ច័ន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហស្បតិ៍', 'សុក្រ', 'សៅរ៍'];
-		const KH_MONTHS = ['មករា','កុម្ភៈ','មីនា','មេសា','ឧសភា','មិថុនា','កក្កដា','សីហា','កញ្ញា','តុលា','វិច្ឆិកា','ធ្នូ'];
-		return `${KH_DAYS[zoned.getDay()]} ${zoned.getDate()} ${KH_MONTHS[zoned.getMonth()]}`;
+	function openEditFeast(f: Feast) {
+		feastEditId = f.id;
+		feastLabel = f.label;
+		feastDate = f.date;
+		feastError = '';
+		feastFormOpen = true;
+	}
+
+	function cancelFeastForm() {
+		feastFormOpen = false;
+		feastEditId = null;
+		feastError = '';
+	}
+
+	function saveFeast() {
+		const label = sanitizeLabel(feastLabel);
+		if (!label) {
+			feastError = 'Un libellé est requis.';
+			return;
+		}
+		if (!isValidIsoDate(feastDate)) {
+			feastError = 'Choisissez une date valide.';
+			return;
+		}
+		if (feastEditId) {
+			feasts = feasts.map((f) => (f.id === feastEditId ? { ...f, label, date: feastDate } : f));
+		} else {
+			if (feasts.length >= MAX_FEASTS) {
+				feastError = `Maximum ${MAX_FEASTS} dates.`;
+				return;
+			}
+			feasts = [...feasts, { id: makeFeastId(), label, date: feastDate }];
+		}
+		saveFeasts(feasts);
+		feastFormOpen = false;
+		feastEditId = null;
+		feastError = '';
+	}
+
+	function deleteFeast(id: string) {
+		feasts = feasts.filter((f) => f.id !== id);
+		saveFeasts(feasts);
+		if (feastEditId === id) cancelFeastForm();
 	}
 </script>
 
 <svelte:head>
-	<title>Chet & Lys · Horloge</title>
+	<title>Notre maison à Montévrain · Chet & Lys</title>
 </svelte:head>
 
 <div class="page">
+	<div class="shell">
+		<div class="top">
+			<section class="hero-card" aria-label="Notre maison à Montévrain" data-phase={phase} data-lit={lit ? 'true' : 'false'}>
+				<MaisonScene
+					{hour}
+					{phase}
+					colors={{ top: sky.top, mid: sky.mid, bot: sky.bot }}
+					{lit}
+					{starsOpacity}
+				/>
+				<div class="hero-overlay">
+					<div class="hero-title">
+						<h1>Notre maison à Montévrain</h1>
+						<span class="hero-kh" lang="km">ផ្ទះរបស់យើងនៅ Montévrain</span>
+					</div>
+					<span class="phase-pill">
+						<span>{phaseLabel.fr}</span>
+						<span class="phase-kh" lang="km">{phaseLabel.kh}</span>
+					</span>
+				</div>
+			</section>
 
-	<!-- Compte à rebours 1/3 : « vol en cours » — l'avion avance sur l'arc, compteur FR + khmer -->
-	<div class="map-card">
-		<svg class="world-map" viewBox="0 30 800 150" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-			<path class="flight-line" d="M 680,160 C 520,20 280,20 120,160" pathLength="1" bind:this={arcEl}/>
-			{#if arrivalVisible}
-				<path class="flight-done" d="M 680,160 C 520,20 280,20 120,160" pathLength="1" stroke-dasharray="{journey.progress} 1"/>
-			{/if}
-			<circle class="pin pin-paris" cx="120" cy="160" r="6"/>
-			<text class="pin-label" x="120" y="145" text-anchor="middle">Paris</text>
-			<circle class="pin pin-pp" cx="680" cy="160" r="6"/>
-			<text class="pin-label" x="680" y="145" text-anchor="middle">Phnom Penh</text>
-			{#if arrivalVisible}
-				<g transform="translate({plane.x} {plane.y}) rotate({plane.a})">
-					<circle r="15" class="plane-bg"/>
-					<path d="M9,0 L-6,-7 L-3,0 L-6,7 Z" class="plane-shape"/>
-				</g>
-			{/if}
-		</svg>
-		<div class="map-footer">
-			<div class="map-hero">
-				<span class="map-dist">{DISTANCE_KM.toLocaleString('fr-FR')} km</span>
-				<span class="map-sep">·</span>
-				<span class="map-together">Jour {daysTogether}</span>
-				<span class="map-offset">+{hourDiff}h</span>
-			</div>
-			{#if arrivalVisible}
-				<div class="cd-line" role="timer" aria-live="off">
-					{#if countdown.arrived}
-						<b>Lys est arrivée à Paris !</b>
-						<span class="cd-kh" lang="km">Lys មកដល់ប៉ារីសហើយ! ទីបំផុតយើងបាននៅជាមួយគ្នាហើយ</span>
+			<section class="clock" aria-label="Heure locale à Montévrain">
+				<div class="time" aria-live="off">{timeStr}</div>
+				<div class="dates">
+					<span class="date-fr">{dateFr}</span>
+					<span class="date-kh" lang="km">{dateKh}</span>
+				</div>
+			</section>
+		</div>
+
+		<div class="side">
+			<div class="mini-grid">
+				<!-- Ensemble depuis -->
+				<section class="mini-card since-card" aria-label="Ensemble depuis">
+					<div class="card-head">
+						<span class="card-ico"><Heart size={15} strokeWidth={1.9} /></span>
+						<div class="card-head-txt">
+							<h2>Ensemble depuis</h2>
+							<span class="kh-sub" lang="km">នៅជាមួយគ្នាតាំងពី</span>
+						</div>
+					</div>
+
+					{#if editingTogether}
+						<form
+							class="inline-form"
+							onsubmit={(e) => { e.preventDefault(); saveTogetherEdit(); }}
+						>
+							<input
+								class="date-input"
+								type="date"
+								bind:value={togetherDraft}
+								aria-label="Date de début"
+							/>
+							<button type="submit" class="icon-btn primary" aria-label="Enregistrer la date">
+								<Check size={16} strokeWidth={2} />
+							</button>
+							<button type="button" class="icon-btn" onclick={cancelTogetherEdit} aria-label="Annuler">
+								<X size={16} strokeWidth={2} />
+							</button>
+						</form>
+						{#if togetherError}<p class="form-err">{togetherError}</p>{/if}
 					{:else}
-						<span class="cd-time">{countdown.days}<small>{countdown.days > 1 ? 'jours' : 'jour'}</small> {pad2(countdown.hours)}<small>h</small> {pad2(countdown.minutes)}<small>min</small> {pad2(countdown.seconds)}<small>s</small></span>
-						<b>Lys arrive à Paris</b>
-						<span class="cd-kh" lang="km">Lys នឹងមកដល់ប៉ារីស · នៅសល់ {countdown.days} ថ្ងៃទៀត</span>
+						<div class="since-body">
+							<div class="since-main">
+								<strong class="since-days">{together.days}</strong>
+								<span class="since-unit">
+									{together.days > 1 ? 'jours' : 'jour'}
+									<span lang="km">ថ្ងៃ</span>
+								</span>
+							</div>
+							<p class="since-detail">
+								{together.future ? `À partir du ${togetherSinceLabel}` : togetherDetail(together)}
+							</p>
+						</div>
+						<div class="since-foot">
+							<span class="since-start">Depuis le {togetherSinceLabel}</span>
+							<button
+								type="button"
+								class="edit-link"
+								onclick={openTogetherEdit}
+								aria-label="Modifier la date de début"
+							>
+								<Pencil size={13} strokeWidth={1.9} /> Modifier
+							</button>
+						</div>
+					{/if}
+				</section>
+
+				<!-- Phnom Penh -->
+				<section
+					class="mini-card pp-card"
+					aria-label="Heure à Phnom Penh"
+					style:--pp-top={ppSky.top}
+					style:--pp-mid={ppSky.mid}
+					style:--pp-bot={ppSky.bot}
+				>
+					<div class="card-head">
+						<span class="card-ico"><MapPin size={15} strokeWidth={1.9} /></span>
+						<div class="card-head-txt">
+							<h2>Phnom Penh</h2>
+							<span class="kh-sub" lang="km">ភ្នំពេញ</span>
+						</div>
+					</div>
+					<div class="pp-body">
+						<span class="pp-time">{ppParts.time}</span>
+						<span class="pp-status">
+							{#if ppParts.isDay}
+								<Sun size={14} strokeWidth={1.9} />
+							{:else}
+								<Moon size={14} strokeWidth={1.9} />
+							{/if}
+							<span>{ppParts.isDay ? 'Jour' : 'Nuit'}</span>
+							<span lang="km">{ppParts.isDay ? 'ថ្ងៃ' : 'យប់'}</span>
+						</span>
+					</div>
+				</section>
+			</div>
+
+			<!-- Dates à fêter -->
+			<section class="feasts-card" aria-label="Dates à fêter">
+				<div class="feasts-head">
+					<div class="card-head">
+						<span class="card-ico"><CalendarDays size={15} strokeWidth={1.9} /></span>
+						<div class="card-head-txt">
+							<h2>Dates à fêter</h2>
+							<span class="kh-sub" lang="km">ថ្ងៃបុណ្យ</span>
+						</div>
+					</div>
+					{#if !feastFormOpen}
+						<button type="button" class="add-btn" onclick={openAddFeast}>
+							<Plus size={15} strokeWidth={2.1} /> Ajouter
+						</button>
 					{/if}
 				</div>
-			{/if}
-		</div>
-	</div>
 
-	<!-- Carte Paris -->
-	<div class="clock-card card-paris" style="--sky-top:{cardSky(parisHour, 'paris').top};--sky-mid:{cardSky(parisHour, 'paris').mid};--sky-bot:{cardSky(parisHour, 'paris').bot}">
-		<!-- Tour Eiffel — silhouette monochrome, seule couche de décor de la carte -->
-		<svg class="landmark landmark-eiffel" viewBox="0 0 100 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-			<defs>
-				<!-- Dégradé tricolore vertical : bleu | blanc | rouge -->
-				<!-- Silhouette monochrome (plus les couleurs du drapeau, qui entraient en collision
-				     avec le pastel et donnaient un rendu "clip-art" — plan de modernisation P5,
-				     22/09/2026) : un dégradé à une seule teinte, gardé en <linearGradient> pour ne
-				     pas retoucher chaque <rect> individuellement. -->
-				<linearGradient id="fr-flag" x1="0" y1="0" x2="100" y2="0" gradientUnits="userSpaceOnUse">
-					<stop offset="0%"   stop-color="#C43A5A"/>
-					<stop offset="100%" stop-color="#C43A5A"/>
-				</linearGradient>
-				<!-- Clippath de la silhouette entière -->
-				<clipPath id="eiffel-clip">
-					<path d="M 9,200 C 20,178 34,168 36,165 L 64,165 C 66,168 80,178 91,200 Z"/>
-					<rect x="33" y="162" width="34" height="5"/>
-					<path d="M 36,162 L 42,130 L 58,130 L 64,162 Z"/>
-					<rect x="40" y="127" width="20" height="5"/>
-					<path d="M 42,127 L 47,34 L 53,34 L 58,127 Z"/>
-					<rect x="45" y="30" width="10" height="6"/>
-					<rect x="49" y="2" width="2" height="28"/>
-				</clipPath>
-			</defs>
-			<!-- Rectangle plein aux couleurs du drapeau, clippé sur la silhouette -->
-			<rect x="0" y="0" width="100" height="200" fill="url(#fr-flag)" clip-path="url(#eiffel-clip)"/>
-			<!-- Arche centrale découpée -->
-			<path fill="var(--card)" d="M 28,200 Q 50,148 72,200 Z" opacity="0.85"/>
-		</svg>
-		<div class="card-header">
-			<div class="name-row">
-				<Flag lang="fr" size="md" />
-				<span class="bridge" aria-hidden="true">♡</span>
-				<span class="person-name">Chet</span>
-				<span class="bridge" aria-hidden="true">♡</span>
-				<Flag lang="kh" size="md" />
-			</div>
-			<div class="name-sub">apprend le khmer · រៀនខ្មែរ</div>
-		</div>
-		<div class="time">{fmtTime(paris)}</div>
-		<div class="dates">
-			<div class="date-fr">{fmtDate(now, TZ_PARIS)}</div>
-			<div class="date-kh" lang="km">{fmtDateKh(now, TZ_PARIS)}</div>
-		</div>
-		<div class="status">
-			<span class="status-icon">{parisStatus.icon}</span>
-			<span class="status-text">{parisStatus.fr} · {parisStatus.kh}</span>
-		</div>
-	</div>
+				{#if feastRows.length === 0 && !feastFormOpen}
+					<p class="empty">Aucune date à fêter pour l'instant.</p>
+				{/if}
 
-	<!-- Carte Phnom Penh -->
-	<div class="clock-card card-pp" style="--sky-top:{cardSky(kpHour, 'kp').top};--sky-mid:{cardSky(kpHour, 'kp').mid};--sky-bot:{cardSky(kpHour, 'kp').bot}">
-		<!-- Angkor Wat — silhouette monochrome, seule couche de décor de la carte -->
-		<svg class="landmark landmark-angkor" viewBox="0 0 300 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-			<defs>
-				<!-- Silhouette monochrome, même raison que fr-flag ci-dessus. -->
-				<linearGradient id="kh-flag" x1="0" y1="0" x2="0" y2="140" gradientUnits="userSpaceOnUse">
-					<stop offset="0%"   stop-color="#B7A3E8"/>
-					<stop offset="100%" stop-color="#B7A3E8"/>
-				</linearGradient>
-			</defs>
+				{#if feastRows.length > 0}
+					<ul class="feast-list">
+						{#each feastRows as f (f.id)}
+							<li class="feast-item">
+								<div class="feast-row">
+									<span class="feast-label">{f.label}</span>
+									<div class="feast-actions">
+										<button
+											type="button"
+											class="icon-btn"
+											onclick={() => openEditFeast(f)}
+											aria-label="Modifier {f.label}"
+										>
+											<Pencil size={14} strokeWidth={1.9} />
+										</button>
+										<button
+											type="button"
+											class="icon-btn danger"
+											onclick={() => deleteFeast(f.id)}
+											aria-label="Supprimer {f.label}"
+										>
+											<Trash2 size={14} strokeWidth={1.9} />
+										</button>
+									</div>
+								</div>
+								<div class="feast-row sub">
+									<span class="feast-date">
+										{formatFeastDateFr(f.date)} · <span lang="km">{formatFeastDateKh(f.date)}</span>
+									</span>
+									{#if f.next}
+										<span class="feast-cd" class:today={f.next.today}>
+											{#if f.next.today}
+												Aujourd'hui <span class="cd-kh" lang="km">ថ្ងៃនេះ</span>
+											{:else if f.next.days === 1}
+												Demain <span class="cd-kh" lang="km">ស្អែក</span>
+											{:else}
+												Dans {f.next.days} jours <span class="cd-kh" lang="km">នៅសល់ {f.next.days} ថ្ងៃ</span>
+											{/if}
+										</span>
+									{/if}
+								</div>
+							</li>
+						{/each}
+					</ul>
+				{/if}
 
-			<!-- ── Terrasses étagées ── -->
-			<rect fill="url(#kh-flag)" x="0"   y="118" width="300" height="22"/>
-			<rect fill="url(#kh-flag)" x="8"   y="107" width="284" height="12"/>
-			<rect fill="url(#kh-flag)" x="20"  y="96"  width="260" height="12"/>
-			<rect fill="url(#kh-flag)" x="36"  y="85"  width="228" height="12"/>
-			<rect fill="url(#kh-flag)" x="56"  y="75"  width="188" height="11"/>
-
-			<!-- ── Tour coin gauche — 8 anneaux étagés + pointe ── -->
-			<!-- base -->
-			<rect fill="url(#kh-flag)" x="12"  y="75"  width="30" height="11"/>
-			<!-- corps -->
-			<rect fill="url(#kh-flag)" x="14"  y="66"  width="26" height="10"/>
-			<rect fill="url(#kh-flag)" x="16"  y="58"  width="22" height="9"/>
-			<rect fill="url(#kh-flag)" x="18"  y="51"  width="18" height="8"/>
-			<rect fill="url(#kh-flag)" x="20"  y="45"  width="14" height="7"/>
-			<rect fill="url(#kh-flag)" x="21"  y="40"  width="12" height="6"/>
-			<rect fill="url(#kh-flag)" x="22"  y="35"  width="10" height="6"/>
-			<rect fill="url(#kh-flag)" x="23"  y="31"  width="8"  height="5"/>
-			<!-- pointe -->
-			<polygon fill="url(#kh-flag)" points="24,31 27,23 30,31"/>
-
-			<!-- ── Tour coin droite ── -->
-			<rect fill="url(#kh-flag)" x="258" y="75"  width="30" height="11"/>
-			<rect fill="url(#kh-flag)" x="260" y="66"  width="26" height="10"/>
-			<rect fill="url(#kh-flag)" x="262" y="58"  width="22" height="9"/>
-			<rect fill="url(#kh-flag)" x="264" y="51"  width="18" height="8"/>
-			<rect fill="url(#kh-flag)" x="266" y="45"  width="14" height="7"/>
-			<rect fill="url(#kh-flag)" x="267" y="40"  width="12" height="6"/>
-			<rect fill="url(#kh-flag)" x="268" y="35"  width="10" height="6"/>
-			<rect fill="url(#kh-flag)" x="269" y="31"  width="8"  height="5"/>
-			<polygon fill="url(#kh-flag)" points="270,31 273,23 276,31"/>
-
-			<!-- ── Tour intermédiaire gauche — 9 anneaux ── -->
-			<rect fill="url(#kh-flag)" x="75"  y="63"  width="34" height="12"/>
-			<rect fill="url(#kh-flag)" x="77"  y="54"  width="30" height="10"/>
-			<rect fill="url(#kh-flag)" x="79"  y="46"  width="26" height="9"/>
-			<rect fill="url(#kh-flag)" x="82"  y="39"  width="20" height="8"/>
-			<rect fill="url(#kh-flag)" x="84"  y="33"  width="16" height="7"/>
-			<rect fill="url(#kh-flag)" x="86"  y="28"  width="12" height="6"/>
-			<rect fill="url(#kh-flag)" x="87"  y="23"  width="10" height="6"/>
-			<rect fill="url(#kh-flag)" x="88"  y="19"  width="8"  height="5"/>
-			<rect fill="url(#kh-flag)" x="89"  y="15"  width="6"  height="5"/>
-			<polygon fill="url(#kh-flag)" points="90,15 92,8 94,15"/>
-
-			<!-- ── Tour intermédiaire droite ── -->
-			<rect fill="url(#kh-flag)" x="191" y="63"  width="34" height="12"/>
-			<rect fill="url(#kh-flag)" x="193" y="54"  width="30" height="10"/>
-			<rect fill="url(#kh-flag)" x="195" y="46"  width="26" height="9"/>
-			<rect fill="url(#kh-flag)" x="198" y="39"  width="20" height="8"/>
-			<rect fill="url(#kh-flag)" x="200" y="33"  width="16" height="7"/>
-			<rect fill="url(#kh-flag)" x="202" y="28"  width="12" height="6"/>
-			<rect fill="url(#kh-flag)" x="203" y="23"  width="10" height="6"/>
-			<rect fill="url(#kh-flag)" x="204" y="19"  width="8"  height="5"/>
-			<rect fill="url(#kh-flag)" x="205" y="15"  width="6"  height="5"/>
-			<polygon fill="url(#kh-flag)" points="206,15 208,8 210,15"/>
-
-			<!-- ── Tour centrale — 11 anneaux, la plus haute ── -->
-			<rect fill="url(#kh-flag)" x="120" y="52"  width="60" height="23"/>
-			<rect fill="url(#kh-flag)" x="123" y="44"  width="54" height="9"/>
-			<rect fill="url(#kh-flag)" x="127" y="37"  width="46" height="8"/>
-			<rect fill="url(#kh-flag)" x="131" y="31"  width="38" height="7"/>
-			<rect fill="url(#kh-flag)" x="134" y="25"  width="32" height="7"/>
-			<rect fill="url(#kh-flag)" x="137" y="20"  width="26" height="6"/>
-			<rect fill="url(#kh-flag)" x="140" y="15"  width="20" height="6"/>
-			<rect fill="url(#kh-flag)" x="143" y="11"  width="14" height="5"/>
-			<rect fill="url(#kh-flag)" x="145" y="7"   width="10" height="5"/>
-			<rect fill="url(#kh-flag)" x="147" y="4"   width="6"  height="4"/>
-			<polygon fill="url(#kh-flag)" points="148,4 150,0 152,4"/>
-		</svg>
-		<div class="card-header">
-			<div class="name-row">
-				<Flag lang="kh" size="md" />
-				<span class="bridge" aria-hidden="true">♡</span>
-				<span class="person-name">Lys</span>
-				<span class="bridge" aria-hidden="true">♡</span>
-				<Flag lang="fr" size="md" />
-			</div>
-			<div class="name-sub">apprend le français · រៀនបារាំង</div>
-		</div>
-		<div class="time">{fmtTime(pp)}</div>
-		<div class="dates">
-			<div class="date-fr">{fmtDate(now, TZ_PP)}</div>
-			<div class="date-kh" lang="km">{fmtDateKh(now, TZ_PP)}</div>
-		</div>
-		<div class="status">
-			<span class="status-icon">{ppStatus.icon}</span>
-			<span class="status-text">{ppStatus.fr} · {ppStatus.kh}</span>
-		</div>
-	</div>
-
-
-	<!-- Sous les horloges : les deux autres vues du compte à rebours (Lys arrive à Paris le 2 novembre) -->
-	{#if arrivalVisible}
-		<div class="cd-extras">
-			<!-- Compte à rebours 2/3 : carte d'embarquement PNH → CDG -->
-			<div class="cd-card">
-				<div class="bp">
-					<div class="bp-main">
-						<div class="bp-tag">Carte d'embarquement</div>
-						<div class="bp-route">
-							<div><div class="bp-code">PNH</div><div class="bp-city">Phnom Penh</div></div>
-							<div class="bp-line"><Plane size={20} strokeWidth={1.75} style="transform: rotate(-90deg)" aria-hidden="true" /></div>
-							<div class="bp-right"><div class="bp-code">CDG</div><div class="bp-city">Paris</div></div>
+				{#if feastFormOpen}
+					<form
+						class="feast-form"
+						onsubmit={(e) => { e.preventDefault(); saveFeast(); }}
+					>
+						<div class="feast-fields">
+							<label class="field">
+								<span>Libellé</span>
+								<input
+									type="text"
+									bind:value={feastLabel}
+									placeholder="Anniversaire, fête…"
+									maxlength="60"
+									autocomplete="off"
+								/>
+							</label>
+							<label class="field">
+								<span>Date</span>
+								<input type="date" bind:value={feastDate} />
+							</label>
 						</div>
-						<div class="bp-meta">
-							<div><span class="bp-label">Passagère</span>LYS</div>
-							<div><span class="bp-label">Date</span>{fmtShortDate(ARRIVAL_PARIS)}</div>
-							<div><span class="bp-label">Distance</span>{DISTANCE_KM.toLocaleString('fr-FR')} km</div>
+						{#if feastError}<p class="form-err">{feastError}</p>{/if}
+						<div class="form-actions">
+							<button type="button" class="btn ghost" onclick={cancelFeastForm}>Annuler</button>
+							<button type="submit" class="btn primary">
+								<Check size={15} strokeWidth={2} /> {feastEditId ? 'Enregistrer' : 'Ajouter'}
+							</button>
 						</div>
-						<div class="bp-bar" aria-hidden="true"></div>
-						<div class="bp-kh" lang="km">ប័ណ្ណឡើងយន្តហោះ · Lys នឹងមកដល់ប៉ារីស</div>
-					</div>
-					<div class="bp-stub">
-						{#if countdown.arrived}
-							<b class="bp-done">✓</b>
-							<span>Arrivée</span>
-							<span lang="km">មកដល់ហើយ</span>
-						{:else}
-							<span>Embarquement dans</span>
-							<b>{countdown.days}</b>
-							<span>{countdown.days > 1 ? 'jours' : 'jour'}</span>
-							<span class="bp-hms">{pad2(countdown.hours)} : {pad2(countdown.minutes)} : {pad2(countdown.seconds)}</span>
-							<span lang="km">នៅសល់ថ្ងៃទៀត</span>
-						{/if}
-					</div>
-				</div>
-			</div>
-
-			<!-- Compte à rebours 3/3 : un point par jour, le dernier est Paris -->
-			<div class="cd-card cd-dots-card">
-				<div class="dots-top">
-					<b>{countdown.arrived ? 'Arrivée !' : `${countdown.days} ${countdown.days > 1 ? 'jours' : 'jour'}`}</b>
-					<span>Lys arrive à Paris · {fmtShortDate(ARRIVAL_PARIS)}</span>
-				</div>
-				<div class="dots" aria-hidden="true">
-					{#each Array(journey.totalDays) as _, i}
-						<i class="dot" class:on={i < journey.doneDays} class:now={i === journey.doneDays && !countdown.arrived} class:end={i === journey.totalDays - 1}>{i === journey.totalDays - 1 ? '♥' : ''}</i>
-					{/each}
-				</div>
-				<div class="cd-kh dots-kh" lang="km">Lys នឹងមកដល់ប៉ារីស · នៅសល់ {countdown.days} ថ្ងៃទៀត</div>
-			</div>
+					</form>
+				{/if}
+			</section>
 		</div>
-	{/if}
-
+	</div>
 </div>
 
 <style>
 	.page {
-		display: flex;
-		flex-direction: column;
-		align-items: stretch;
-		height: 100%;
+		flex: 1;
+		min-height: 0;
 		overflow-y: auto;
+		overflow-x: hidden;
 		-webkit-overflow-scrolling: touch;
-		padding: var(--space-4) var(--space-4) var(--space-6);
-		gap: 0;
-		background: transparent;
+		padding: var(--space-3) var(--space-4) var(--space-4);
 	}
 
-	/* ── Mini-carte ── */
-	.map-card {
-		position: relative;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-sm);
-		overflow: hidden;
-		flex-shrink: 0;
-	}
-
-	.world-map {
-		display: block;
+	.shell {
 		width: 100%;
-		height: auto;
-	}
-
-	.flight-line {
-		fill: none;
-		stroke: var(--accent);
-		stroke-width: 1.5;
-		stroke-dasharray: 6 4;
-		opacity: 0.5;
-	}
-
-	.pin {
-		stroke: var(--on-accent);
-		stroke-width: 1.5;
-	}
-
-	.pin-paris { fill: #ED2939; }
-	.pin-pp    { fill: #E00025; }
-
-	.pin-label {
-		font-size: 18px;
-		font-weight: 600;
-		fill: var(--text);
-		font-family: inherit;
-	}
-
-	/* "9074 km · Jour N" est le cœur du produit — traité en héros Fredoka plutôt qu'en petite
-	   ligne muted sous le SVG (plan de modernisation P5, 22/09/2026). */
-	.map-footer {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--space-1);
-		padding: var(--space-2) var(--space-3) var(--space-3);
-	}
-
-	.map-hero {
-		flex-wrap: wrap;
-		justify-content: center;
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-2);
-		font-family: var(--font-display);
-	}
-
-	.map-dist {
-		font-size: var(--fs-2xl);
-		font-weight: 700;
-		color: var(--accent-text);
-		letter-spacing: 0.2px;
-	}
-
-	.map-sep {
-		color: var(--muted);
-		opacity: 0.5;
-	}
-
-	.map-together {
-		font-size: var(--fs-lg);
-		font-weight: 600;
-		color: var(--text-secondary);
-	}
-
-	.map-offset {
-		font-size: var(--fs-xs);
-		font-weight: 700;
-		color: var(--accent-text);
-		background: color-mix(in srgb, var(--accent) 12%, transparent);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-sm);
-		padding: 1px var(--space-2);
-	}
-
-	/* ── Compte à rebours : vues 2 et 3 empilées sous les horloges ── */
-	.cd-extras {
+		max-width: 1020px;
+		margin: 0 auto;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		margin-top: var(--space-3);
-		flex-shrink: 0;
 	}
 
-	.flight-done {
-		fill: none;
-		stroke: var(--accent-text);
-		stroke-width: 2.5;
-		stroke-linecap: round;
-	}
-	.plane-bg { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
-	.plane-shape { fill: var(--accent-text); }
-
-	.cd-line {
+	.top {
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		gap: 1px;
-		margin-top: var(--space-1);
-		text-align: center;
-		font-size: var(--fs-base);
-		color: var(--text-secondary);
+		gap: var(--space-3);
+		min-width: 0;
 	}
-	.cd-line b { font-family: var(--font-display); font-weight: 600; color: var(--text); font-size: var(--fs-md); }
-	.cd-time {
-		font-family: var(--font-display);
-		font-size: var(--fs-2xl);
-		font-weight: 700;
-		color: var(--accent-text);
-		font-variant-numeric: tabular-nums;
-	}
-	.cd-time small { font-size: var(--fs-sm); font-weight: 500; color: var(--muted); margin: 0 var(--space-1) 0 2px; }
-	.cd-kh { font-size: var(--fs-base); color: var(--muted); line-height: var(--lh-kh); }
 
-	/* vues 2 et 3 : même enveloppe que la mini-carte */
-	.cd-card {
+	.side {
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-sm);
-		overflow: hidden;
-		flex-shrink: 0;
+		gap: var(--space-3);
+		min-width: 0;
 	}
 
-	/* carte d'embarquement */
-	.bp { display: flex; align-items: stretch; flex: 1; }
-	.bp-main { flex: 1; min-width: 0; padding: var(--space-3) var(--space-3) var(--space-2); border-right: 2px dashed var(--border); }
-	.bp-tag { font-family: var(--font-display); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-	.bp-route { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 var(--space-1); }
-	.bp-right { text-align: right; }
-	.bp-code { font-family: var(--font-display); font-size: 1.9rem; font-weight: 700; line-height: 1; color: var(--text); }
-	.bp-city { font-size: var(--fs-xs); color: var(--muted); }
-	.bp-line { flex: 1; display: flex; justify-content: center; align-items: center; color: var(--accent-text); border-top: 2px dotted var(--accent); height: 0; }
-	.bp-line :global(svg) { background: var(--surface); padding: 0 var(--space-1); box-sizing: content-box; }
-	.bp-meta div { white-space: nowrap; }
-	.bp-meta { display: flex; gap: var(--space-3); margin-top: var(--space-2); font-family: var(--font-display); font-size: var(--fs-md); font-weight: 600; color: var(--text); }
-	.bp-label { display: block; font-family: inherit; font-size: var(--fs-xs); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-	.bp-bar { height: 16px; margin-top: var(--space-2); opacity: .5; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--text) 0 2px, transparent 2px 4px, var(--text) 4px 5px, transparent 5px 9px, var(--text) 9px 12px, transparent 12px 14px); }
-	.bp-kh { margin-top: var(--space-1); font-size: var(--fs-base); color: var(--muted); line-height: var(--lh-kh); }
-	.bp-stub { width: 7.2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: var(--space-2); text-align: center; background: color-mix(in srgb, var(--accent) 10%, transparent); font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); }
-	.bp-stub b { font-size: 2.4rem; font-weight: 700; line-height: 1; color: var(--accent-text); }
-	.bp-stub .bp-hms { font-size: var(--fs-md); color: var(--accent-text); font-variant-numeric: tabular-nums; margin-top: 2px; }
-	.bp-stub [lang='km'] { font-family: inherit; font-size: var(--fs-base); font-weight: 400; color: var(--muted); line-height: var(--lh-kh); }
-	.bp-done { font-size: 2.6rem !important; }
-
-	/* un point par jour */
-	.cd-dots-card { padding: var(--space-3) var(--space-4); gap: var(--space-2); }
-	.dots-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-	.dots-top b { font-family: var(--font-display); font-size: var(--fs-3xl); font-weight: 700; color: var(--accent-text); }
-	.dots-top span { font-family: var(--font-display); font-size: var(--fs-md); font-weight: 600; color: var(--text-secondary); }
-	.dots { display: grid; grid-template-columns: repeat(14, 1fr); gap: 5px; }
-	.dot { aspect-ratio: 1; border-radius: 50%; background: var(--raised); border: 1px solid var(--border-soft); display: grid; place-items: center; font-style: normal; font-size: 0.6rem; color: var(--on-accent); }
-	.dot.on { background: var(--accent); border-color: var(--accent); }
-	.dot.now { background: var(--surface); border: 2px solid var(--accent-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
-	.dot.end { background: var(--accent-text); border-color: var(--accent-text); color: #fff; }
-	.dots-kh { text-align: center; }
-
-	/* ── Cartes ── */
-	.clock-card {
+	/* ── Scène ── */
+	.hero-card {
 		position: relative;
-		/* Fenêtre sur le ciel local de la ville (--sky-top/mid/bot posés en style inline depuis
-		   cardSky()) + un voile clair pour garder le texte lisible à tous les paliers, y compris
-		   nuit — plan de modernisation P5, 22/09/2026. */
-		background:
-			linear-gradient(180deg, color-mix(in srgb, var(--bg) 78%, transparent), color-mix(in srgb, var(--bg) 88%, transparent)),
-			linear-gradient(160deg, var(--sky-top), var(--sky-mid) 55%, var(--sky-bot));
-		border: 1px solid var(--border-soft);
 		border-radius: var(--radius-pebble);
-		/* marge basse réduite (3.5rem → 1rem) : la bande de compte à rebours a pris ~4 rem en haut de page et les deux
-		   horloges doivent tenir ensemble sur un iPhone ; les silhouettes (opacité .14) peuvent passer sous le statut */
-		padding: var(--space-6) var(--space-6) calc(var(--space-6) + 1rem);
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
 		overflow: hidden;
-		/* 1 0 auto : les cartes grandissent pour remplir l'écran mais ne sont jamais écrasées (avant : `flex: 1`, qui
-		   rognait l'heure et la date quand la page gagnait une ligne) — la page défile si l'écran est trop court. */
-		flex: 1 0 auto;
-		transition: background 4s ease-in-out;
+		border: 1px solid var(--border-soft);
+		box-shadow: var(--shadow-md);
+		background: var(--surface);
+		flex-shrink: 0;
 	}
 
-	.landmark {
+	.hero-overlay {
 		position: absolute;
-		bottom: var(--space-2);
+		top: var(--space-3);
+		left: var(--space-3);
 		right: var(--space-3);
-		opacity: 0.14;
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--space-2);
 		pointer-events: none;
 	}
 
-	.landmark-eiffel {
-		height: 7rem;
-		width: auto;
+	.hero-title {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		padding: 7px 12px 8px;
+		border-radius: 14px;
+		background: color-mix(in srgb, var(--bg) 84%, transparent);
+		backdrop-filter: blur(8px);
+		-webkit-backdrop-filter: blur(8px);
+		border: 1px solid var(--border-soft);
+		min-width: 0;
 	}
 
-	.landmark-angkor {
-		height: 5rem;
-		width: auto;
+	h1 {
+		font-family: var(--font-display);
+		font-size: var(--fs-lg);
+		font-weight: 600;
+		color: var(--text);
+		line-height: 1.2;
 	}
 
-	.card-header {
+	.hero-kh {
+		font-size: var(--fs-base);
+		color: var(--muted);
+		line-height: var(--lh-kh);
+	}
+
+	.phase-pill {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 11px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--bg) 84%, transparent);
+		backdrop-filter: blur(8px);
+		-webkit-backdrop-filter: blur(8px);
+		border: 1px solid var(--border-soft);
+		font-family: var(--font-display);
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		color: var(--accent-text);
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+	.phase-kh {
+		font-family: inherit;
+		font-weight: 500;
+		font-size: var(--fs-base);
+		color: var(--text-secondary);
+	}
+
+	/* ── Heure & date ── */
+	.clock {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.25rem;
-		padding-bottom: var(--space-1);
-	}
-
-	.name-row {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-	}
-
-	.person-name {
-		font-size: var(--fs-2xl);
-		font-weight: 700;
-		color: var(--text);
-		letter-spacing: 0.5px;
-	}
-
-	.bridge {
-		color: var(--accent-text);
-		font-size: 0.85rem;
-		opacity: 0.65;
-	}
-
-	.name-sub {
-		font-size: var(--fs-xs);
-		color: var(--muted);
-		letter-spacing: 0.02em;
+		gap: 2px;
+		text-align: center;
 	}
 
 	.time {
 		font-family: var(--font-display);
-		font-size: clamp(3.2rem, 15vw, 5rem);
-		font-weight: 600;
+		font-size: clamp(3rem, 13vw, 4.6rem);
+		font-weight: 700;
 		color: var(--accent-text);
 		font-variant-numeric: tabular-nums;
 		letter-spacing: -0.01em;
@@ -600,44 +510,449 @@
 	.dates {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1);
+		align-items: center;
+		gap: 1px;
 	}
 
 	.date-fr {
-		font-size: var(--fs-base);
-		color: var(--muted);
-		text-transform: capitalize;
+		font-size: var(--fs-md);
+		font-weight: 500;
+		color: var(--text-secondary);
 	}
+	.date-fr::first-letter { text-transform: uppercase; }
 
 	.date-kh {
+		font-size: var(--fs-lg);
+		color: var(--text-secondary);
+		line-height: var(--lh-kh);
+	}
+
+	/* ── Cartes secondaires ── */
+	.mini-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-3);
+	}
+
+	.mini-card,
+	.feasts-card {
+		background: var(--surface);
+		border: 1px solid var(--border-soft);
+		border-radius: var(--radius-xl);
+		box-shadow: var(--shadow-sm);
+		padding: 10px 12px;
+		min-width: 0;
+	}
+
+	.card-head {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.card-ico {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: 10px;
+		background: color-mix(in srgb, var(--accent) 13%, transparent);
+		color: var(--accent-text);
+		flex-shrink: 0;
+	}
+
+	.card-head-txt {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	h2 {
+		font-family: var(--font-display);
+		font-size: var(--fs-md);
+		font-weight: 600;
+		color: var(--text);
+		line-height: 1.2;
+	}
+
+	.kh-sub {
 		font-size: var(--fs-base);
 		color: var(--muted);
 		line-height: var(--lh-kh);
 	}
 
-	.status {
+	/* Ensemble depuis */
+	.since-body {
+		margin-top: 6px;
+		display: flex;
+		flex-direction: column;
+		gap: 0;
+	}
+
+	.since-main {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+
+	.since-days {
+		font-family: var(--font-display);
+		font-size: 2rem;
+		font-weight: 700;
+		line-height: 1;
+		color: var(--accent-text);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.since-unit {
+		font-family: var(--font-display);
+		font-size: var(--fs-md);
+		font-weight: 600;
+		color: var(--text-secondary);
+		display: inline-flex;
+		align-items: baseline;
+		gap: 4px;
+	}
+	.since-unit [lang='km'] {
+		font-size: var(--fs-base);
+		font-weight: 500;
+		color: var(--muted);
+	}
+
+	.since-detail {
+		font-size: var(--fs-base);
+		color: var(--muted);
+		margin-top: 2px;
+	}
+
+	.since-foot {
+		margin-top: 6px;
+		padding-top: 6px;
+		border-top: 1px solid var(--border-soft);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+
+	.since-start {
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+
+	.edit-link {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-2);
-		margin-top: var(--space-2);
-		padding: 6px 14px;
+		gap: 4px;
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		color: var(--accent-text);
+		padding: 4px 2px;
+		border-radius: 8px;
+		min-height: 30px;
+	}
+	.edit-link:active { transform: scale(0.96); }
+
+	.inline-form {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-top: 10px;
+		flex-wrap: wrap;
+	}
+
+	.date-input {
+		flex: 1;
+		min-width: 0;
+		height: 36px;
+		padding: 0 8px;
 		border-radius: var(--radius-sm);
-		background: var(--raised);
 		border: 1px solid var(--border);
-		width: fit-content;
-	}
-
-	.status-icon {
-		font-size: var(--fs-xl);
-		line-height: 1;
-	}
-
-	.status-text {
+		background: var(--raised);
+		color: var(--text);
 		font-size: var(--fs-md);
-		color: var(--text-secondary);
-		line-height: 1.4;
 	}
 
+	.form-err {
+		margin-top: 6px;
+		font-size: var(--fs-sm);
+		color: #A63D4E;
+	}
 
+	/* Phnom Penh */
+	.pp-card {
+		background:
+			linear-gradient(160deg, color-mix(in srgb, var(--pp-top) 22%, var(--surface)) 0%, color-mix(in srgb, var(--pp-mid) 12%, var(--surface)) 55%, var(--surface) 100%);
+	}
 
+	.pp-body {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		margin-top: 6px;
+	}
+
+	.pp-time {
+		font-family: var(--font-display);
+		font-size: 1.9rem;
+		font-weight: 700;
+		line-height: 1;
+		color: var(--accent-text);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.pp-status {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		width: fit-content;
+		margin-top: 2px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--surface) 72%, transparent);
+		border: 1px solid var(--border-soft);
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+	.pp-status [lang='km'] {
+		font-size: var(--fs-base);
+		font-weight: 500;
+		color: var(--muted);
+	}
+
+	/* Dates à fêter */
+	.feasts-card {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.feasts-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
+
+	.add-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 6px 10px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
+		border: 1px solid var(--border-soft);
+		font-family: var(--font-display);
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		color: var(--accent-text);
+		flex-shrink: 0;
+	}
+	.add-btn:active { transform: scale(0.96); }
+
+	.feast-list {
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		margin-top: 6px;
+	}
+
+	.feast-item {
+		padding: 6px 0;
+		border-top: 1px solid var(--border-soft);
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.feast-item:first-child { border-top: none; }
+
+	.feast-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.feast-row.sub {
+		flex-wrap: wrap;
+		gap: 2px 8px;
+	}
+
+	.feast-label {
+		font-size: var(--fs-md);
+		font-weight: 600;
+		color: var(--text);
+		overflow-wrap: anywhere;
+		min-width: 0;
+	}
+
+	.feast-actions {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		flex-shrink: 0;
+	}
+
+	.feast-date {
+		font-size: var(--fs-sm);
+		color: var(--muted);
+	}
+	.feast-date [lang='km'] {
+		font-size: var(--fs-base);
+	}
+
+	.feast-cd {
+		font-family: var(--font-display);
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		color: var(--accent-text);
+		display: inline-flex;
+		align-items: baseline;
+		gap: 5px;
+		margin-left: auto;
+	}
+	.feast-cd.today { color: var(--text); }
+	.cd-kh {
+		font-family: inherit;
+		font-size: var(--fs-base);
+		font-weight: 500;
+		color: var(--text-secondary);
+	}
+
+	.icon-btn {
+		display: grid;
+		place-items: center;
+		width: 34px;
+		height: 34px;
+		border-radius: 10px;
+		color: var(--text-secondary);
+		background: transparent;
+		flex-shrink: 0;
+	}
+	.icon-btn:hover { background: var(--raised); }
+	.icon-btn.primary {
+		background: var(--accent-text);
+		color: #fff;
+	}
+	.icon-btn.danger:hover { color: var(--accent-text); }
+
+	.empty {
+		margin-top: 10px;
+		font-size: var(--fs-base);
+		color: var(--muted);
+	}
+
+	.feast-form {
+		margin-top: 10px;
+		padding-top: 10px;
+		border-top: 1px solid var(--border-soft);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.feast-fields {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 8px;
+	}
+
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+		font-size: var(--fs-sm);
+		color: var(--muted);
+	}
+
+	.field input {
+		width: 100%;
+		height: 38px;
+		padding: 0 9px;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--border);
+		background: var(--raised);
+		color: var(--text);
+		font-size: var(--fs-md);
+		min-width: 0;
+	}
+
+	.form-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+	}
+
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 36px;
+		padding: 0 14px;
+		border-radius: 999px;
+		font-family: var(--font-display);
+		font-size: var(--fs-md);
+		font-weight: 600;
+	}
+	.btn.ghost {
+		color: var(--text-secondary);
+		border: 1px solid var(--border-soft);
+	}
+	.btn.primary {
+		background: var(--accent-text);
+		color: #fff;
+	}
+
+	@media (min-width: 860px) {
+		.page {
+			padding: 20px 24px 24px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+
+		.shell {
+			display: grid;
+			grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+			gap: 22px;
+			align-items: center;
+			max-width: 980px;
+		}
+
+		.top {
+			gap: var(--space-3);
+		}
+
+		.hero-title {
+			padding: 8px 14px 9px;
+		}
+
+		h1 {
+			font-size: var(--fs-xl);
+		}
+
+		.time {
+			font-size: clamp(3.6rem, 8vw, 4.8rem);
+		}
+	}
+
+	@media (max-width: 859px) {
+		.side {
+			gap: var(--space-2);
+		}
+		.page {
+			padding-bottom: var(--space-3);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		* {
+			scroll-behavior: auto;
+		}
+	}
 </style>
