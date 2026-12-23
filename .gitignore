@@ -45,3 +45,8 @@ app-flutter/
 
 # Rapports d'éval traduction (rejoués chaque semaine — scripts/eval-baseline.mjs)
 /evals/
+
+# Sorties de bench (générées, volumineuses)
+/artifacts/
+/evidence/
+/tmp/
