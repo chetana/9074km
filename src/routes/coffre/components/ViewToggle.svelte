@@ -1,15 +1,18 @@
 <script lang="ts">
 	import { T } from '$lib/events-i18n';
+	import { G } from '$lib/gifts-i18n';
+	import type { CoffreView } from '$lib/gifts-types';
 
 	interface Props {
-		view: 'dates' | 'events';
-		onChange: (v: 'dates' | 'events') => void;
+		view: CoffreView;
+		onChange: (v: CoffreView) => void;
 	}
 	let { view, onChange }: Props = $props();
 
 	const tabs = [
 		{ id: 'dates', label: T.datesTab },
-		{ id: 'events', label: T.eventsTab }
+		{ id: 'events', label: T.eventsTab },
+		{ id: 'gifts', label: G.giftsTab }
 	] as const;
 </script>
 
@@ -25,7 +28,7 @@
 <style>
 	.toggle {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(3, 1fr);
 		gap: var(--space-1);
 		margin: var(--space-3) auto 0;
 		width: calc(100% - 2 * var(--space-4));
@@ -41,13 +44,14 @@
 	}
 	.seg {
 		min-height: var(--btn-tap);
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
 		border-radius: 18px;
 		color: var(--text-secondary);
-		padding: 4px var(--space-3);
+		padding: 4px var(--space-2);
 		transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 	}
 	.seg:hover {
@@ -55,6 +59,7 @@
 		color: var(--leaf-deep, var(--accent-text));
 	}
 	.seg:active { transform: scale(0.96); }
+	.seg:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 	.seg.active {
 		background: var(--leaf-wash, var(--raised));
 		color: var(--leaf-deep, var(--accent-text));
@@ -70,5 +75,12 @@
 		font-weight: 600;
 		line-height: 1.1;
 		margin-top: -2px;
+	}
+	@media (max-width: 360px) {
+		.seg { padding: 4px 2px; }
+		.fr { font-size: var(--fs-xs); }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.seg { transition: none; }
 	}
 </style>

@@ -22,6 +22,7 @@
 	import Toasts from '$lib/Toasts.svelte';
 	import { readerLangFor } from '$lib/events-ui';
 	import type { EventDTO } from '$lib/events-types';
+	import type { CoffreView } from '$lib/gifts-types';
 
 	let { data } = $props();
 
@@ -30,8 +31,15 @@
 	let day = $state<string | null>(null);
 	let initialFile = $state<string | null>(null); // consommé une seule fois au deep link
 	let dayFileCount = $state<number | null>(null);
-	let view = $state<'dates' | 'events'>('dates');
+	let view = $state<CoffreView>('dates');
 	let eventId = $state<number | null>(null);
+	// Vue Cadeaux chargée à la demande (chunk dynamique : le budget du bundle initial du coffre reste intact).
+	let GiftsComp = $state<any>(null);
+	$effect(() => {
+		if (view === 'gifts' && !GiftsComp) {
+			void import('./components/GiftsTimeline.svelte').then((m) => { GiftsComp = m.default; });
+		}
+	});
 	const readerLang = $derived(readerLangFor($userStore?.name));
 
 	// Fiche évènement (création / édition) hébergée ici pour la vue Évènements.
@@ -50,14 +58,19 @@
 		prevNavLevel = navLevel;
 	});
 
-	// Deep link évènements : /coffre?v=events[&e=12]
+	// Deep link évènements / cadeaux : /coffre?v=events[&e=12] ou /coffre?v=gifts
 	let eventsLinkApplied = false;
 	$effect(() => {
-		if (!eventsLinkApplied && data.v === 'events') {
+		if (!eventsLinkApplied && (data.v === 'events' || data.v === 'gifts')) {
 			eventsLinkApplied = true;
-			view = 'events';
-			const n = Number(data.e);
-			eventId = Number.isInteger(n) && n > 0 ? n : null;
+			if (data.v === 'gifts') {
+				view = 'gifts';
+				eventId = null;
+			} else {
+				view = 'events';
+				const n = Number(data.e);
+				eventId = Number.isInteger(n) && n > 0 ? n : null;
+			}
 		}
 	});
 
@@ -83,14 +96,16 @@
 		const state = { year, month, day, view, eventId };
 		if (view === 'events') {
 			history.pushState(state, '', `/coffre?v=events${eventId !== null ? `&e=${eventId}` : ''}`);
-		} else if (location.search.includes('v=events')) {
+		} else if (view === 'gifts') {
+			history.pushState(state, '', '/coffre?v=gifts');
+		} else if (location.search.includes('v=events') || location.search.includes('v=gifts')) {
 			history.pushState(state, '', '/coffre');
 		} else {
 			history.pushState(state, '');
 		}
 	}
 
-	function setView(v: 'dates' | 'events') {
+	function setView(v: CoffreView) {
 		if (v === view) return;
 		view = v; eventId = null; pushState();
 	}
@@ -133,7 +148,7 @@
 			year = s.year ?? null;
 			month = s.month ?? null;
 			day = s.day ?? null;
-			view = s.view === 'events' ? 'events' : 'dates';
+			view = s.view === 'events' ? 'events' : s.view === 'gifts' ? 'gifts' : 'dates';
 			eventId = typeof s.eventId === 'number' ? s.eventId : null;
 		} else {
 			year = null; month = null; day = null; view = 'dates'; eventId = null;
@@ -317,13 +332,21 @@
 		</header>
 
 		<!-- Sélecteur Dates | Évènements : seulement à la racine de chaque vue -->
-		{#if (view === 'dates' && year === null) || (view === 'events' && eventId === null)}
+		{#if (view === 'dates' && year === null) || (view === 'events' && eventId === null) || view === 'gifts'}
 			<ViewToggle {view} onChange={setView} />
 		{/if}
 
 		<!-- Content -->
 		<div class="content">
-			{#if view === 'events'}
+			{#if view === 'gifts'}
+				<div class="list-scroll">
+					{#if GiftsComp}
+						<GiftsComp {readerLang} />
+					{:else}
+						<div class="gifts-loading" aria-busy="true"><span class="skeleton"></span><span class="skeleton"></span></div>
+					{/if}
+				</div>
+			{:else if view === 'events'}
 				{#if eventId === null}
 					<div class="list-scroll">
 						<EventsGrid {readerLang} onOpen={openEvent} onCreate={() => openCreate()} />
@@ -578,6 +601,18 @@
 		overflow-y: auto;
 		overflow-x: hidden;
 		-webkit-overflow-scrolling: touch;
+	}
+
+	.gifts-loading {
+		display: flex;
+		gap: var(--space-4);
+		padding: var(--space-6) var(--space-4);
+	}
+	.gifts-loading .skeleton {
+		display: block;
+		flex: 0 0 min(78vw, 300px);
+		aspect-ratio: 4 / 5;
+		border-radius: 26px;
 	}
 
 	@keyframes slide-from-left {
