@@ -1,0 +1,114 @@
+{
+  "generatedAt": "2026-12-24T14:26:35.626Z",
+  "base": "http://localhost:5175",
+  "pages": {
+    "gifts-mobile": {
+      "route": "/coffre?v=gifts",
+      "file": "design-lab/evidence/after3-gifts-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "cards": 8
+    },
+    "gifts-desktop": {
+      "route": "/coffre?v=gifts",
+      "file": "design-lab/evidence/after3-gifts-desktop.png",
+      "errors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "cards": 8
+    },
+    "gifts-form-mobile": {
+      "route": "/coffre?v=gifts",
+      "file": "design-lab/evidence/after3-gifts-form-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "cards": 8
+    },
+    "gifts-delete-mobile": {
+      "route": "/coffre?v=gifts",
+      "file": "design-lab/evidence/after3-gifts-delete-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "cards": 8
+    },
+    "gifts-empty-mobile": {
+      "route": "/coffre?v=gifts",
+      "file": "design-lab/evidence/after3-gifts-empty-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "cards": 0
+    },
+    "gifts-empty-desktop": {
+      "route": "/coffre?v=gifts",
+      "file": "design-lab/evidence/after3-gifts-empty-desktop.png",
+      "errors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "cards": 0
+    },
+    "gifts-error-mobile": {
+      "route": "/coffre?v=gifts",
+      "file": "design-lab/evidence/after3-gifts-error-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "cards": 0
+    },
+    "dates-mobile": {
+      "route": "/coffre",
+      "file": "design-lab/evidence/after3-dates-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "cards": 2
+    },
+    "dates-desktop": {
+      "route": "/coffre",
+      "file": "design-lab/evidence/after3-dates-desktop.png",
+      "errors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "cards": 2
+    }
+  }
+}
