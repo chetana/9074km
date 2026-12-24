@@ -14,7 +14,7 @@
 	import { createSWR } from '$lib/swr.svelte';
 	import FlashcardGame from '$lib/FlashcardGame.svelte';
 	import Flag from '$lib/Flag.svelte';
-	import { Layers, X, ChevronLeft, ChevronRight, WifiOff, BookOpen, MessageCircle } from 'lucide-svelte';
+	import { Layers, X, ChevronLeft, ChevronRight, WifiOff, BookOpen, MessageCircle, CloudOff, RefreshCw } from 'lucide-svelte';
 	import { getLevel, xpProgressPct } from '$lib/flashcard-levels';
 	import { groupMessages } from '$lib/chat/group';
 	import ChatBubble from './components/ChatBubble.svelte';
@@ -588,6 +588,8 @@
 		no:          '✗ ទេ',
 		empty:       'មិនទាន់មានសារនៅថ្ងៃនោះទេ',
 		emptySub:    'ចាប់ផ្តើមមុននៅថ្ងៃនេះ ♡',
+		loadError:   'មិនអាចផ្ទុកបានទេ',
+		retry:       'ព្យាយាមម្តងទៀត',
 		authMsg:     'ចូលគណនីដើម្បីប្រើ Chat',
 		authBtn:     'ចូលជាមួយ Google',
 		lessonsTitle: 'មេរៀនរបស់ខ្ញុំ',
@@ -599,6 +601,8 @@
 		no:          '✗ Non',
 		empty:       'Pas encore de messages ce jour-là',
 		emptySub:    'Commence la conversation ♡',
+		loadError:   'Chargement impossible',
+		retry:       'Réessayer',
 		authMsg:     'Connecte-toi pour accéder au chat',
 		authBtn:     'Se connecter avec Google',
 		lessonsTitle: 'Mes leçons',
@@ -677,6 +681,14 @@
 			{#if loadingMessages}
 				<div class="empty">
 					<span class="loading-spinner"></span>
+				</div>
+			{:else if swrMessages.error && messages.length === 0}
+				<div class="empty error-state" role="alert">
+					<span class="empty-icon error" aria-hidden="true"><CloudOff size={34} strokeWidth={1.8} /></span>
+					<p>{ui.loadError}</p>
+					<button class="retry-btn" type="button" onclick={() => swrMessages.refresh()}>
+						<RefreshCw size={16} strokeWidth={2} aria-hidden="true" /> {ui.retry}
+					</button>
 				</div>
 			{:else if messages.length === 0}
 				<div class="empty">
@@ -1081,6 +1093,34 @@
 		font-size: var(--fs-sm);
 		color: var(--ink-soft);
 	}
+
+	.empty.error-state {
+		border-color: var(--terra-line, var(--line));
+	}
+
+	.empty-icon.error {
+		background: var(--terra-wash, var(--raised));
+		color: var(--terra-deep, var(--accent-deep));
+	}
+
+	.retry-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		min-height: 44px;
+		padding: 0 16px;
+		margin-top: 2px;
+		border-radius: 999px;
+		background: var(--leaf);
+		color: #fff;
+		font-family: var(--font-display);
+		font-size: 15px;
+		font-weight: 700;
+		transition: background-color 0.16s ease, transform 0.12s ease;
+	}
+	.retry-btn:hover { background: var(--leaf-deep); }
+	.retry-btn:active { transform: scale(0.95); }
 
 	.image-input-hidden { display: none; }
 

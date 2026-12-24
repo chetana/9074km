@@ -44,11 +44,12 @@ export async function listObjects(prefix: string): Promise<ListResult> {
 		const data: ListResult = await res.json();
 		setCachedList(prefix, data);
 		return data;
-	} catch {
-		// Pas de token ou erreur réseau → servir le cache.
-		// Le SWR re-fetchera automatiquement quand le token arrivera (clé inclut le token).
+	} catch (err) {
+		// Erreur réseau/serveur : servir le cache s'il existe, sinon laisser remonter au SWR
+		// (état d'erreur + bouton Réessayer côté écran) au lieu de simuler un coffre vide.
 		const cached = localGetCachedList(prefix) as ListResult | null;
-		return cached ?? { prefixes: [], items: [] };
+		if (cached) return cached;
+		throw err;
 	}
 }
 
@@ -239,9 +240,11 @@ export async function fetchMessages(y: string, m: string, d: string): Promise<Ch
 		const msgs: ChatMessage[] = await res.json();
 		setCachedMessages(y, m, d, msgs);
 		return msgs;
-	} catch {
+	} catch (err) {
+		// Même règle que le coffre : cache existant sinon erreur remontée (pas de faux fil vide).
 		const cached = getCachedMessages(y, m, d) as ChatMessage[] | null;
-		return cached ?? [];
+		if (cached) return cached;
+		throw err;
 	}
 }
 
