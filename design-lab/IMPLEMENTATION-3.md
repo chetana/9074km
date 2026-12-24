@@ -34,7 +34,7 @@ Cible : `/coffre?v=gifts` sur la base Direction 2 « Jardin de lumière » (1.1.
 | `src/lib/gifts-ui.ts` | Dates FR/KH, pastilles donateur (`giver=autres` → `De Kevin & Barbara`), titres selon lecteur, slots avec repères de mois, bornage du curseur. |
 | `src/routes/coffre/components/GiftsTimeline.svelte` | Vue Cadeaux : ruban dégradé sauge → soleil, nœuds colorés par type, jalons de mois FR+KH, cartes en snap horizontal, ouverture sur le plus récent à droite, flèches ‹ › 44 px, swipe/trackpad natif, scrubber `<input type=range>` 44 px avec date du cadeau courant en FR+KH, états chargement / vide / erreur + Réessayer, bannière hors ligne, confirmation de suppression en BottomSheet, toasts FR+KH, `prefers-reduced-motion`. |
 | `src/routes/coffre/components/GiftCard.svelte` | Carte étiquette/polaroïd : photo 4/5 coins doux, badge type (soleil / sauge / terracotta), date FR+KH, titre FR + khmer, histoire clampée, pastille donateur FR+KH, mini-carrousel photo dans la carte (1/2…), actions Modifier / Supprimer 44 px. |
-| `src/routes/coffre/components/GiftForm.svelte` | BottomSheet ajout/édition : date, titre, titre khmer, histoires FR/KH, donneur (4 choix + nom libre si `autres`), type, photos multiples avec compression + preview + retrait, messages d'erreur bilingues, focus initial. |
+| `src/routes/coffre/components/GiftForm.svelte` | BottomSheet ajout/édition : date, titre, titre khmer, histoires FR/KH, donneur (4 choix + nom libre si `autres`), type, photos multiples avec compression + preview + retrait, messages d'erreur bilingues, focus initial. **Préremplissage EXIF** : à la sélection des photos, lecture de l'EXIF sur les fichiers originaux (`loadExif` → `src/lib/exif.ts`), la `DateTimeOriginal` de la première photo qui en a une remplit le champ date (création, si le champ est vide et non modifié à la main) et la mention discrète « Date proposée depuis la photo · កាលបរិច្ឆេទដែលបានស្នើពីរូបថត » s'affiche ; sans EXIF, la date reste à saisir ; elle reste modifiable (modifier la date efface la mention). L'EXIF est aussi réinjecté par `compressImage` pendant l'upload (`uploadGiftPhotos(files, date, exif)`). |
 | `src/routes/coffre/components/ViewToggle.svelte` | 3 onglets : `Dates / ថ្ងៃខែ` · `Évènements / ព្រឹត្តិការណ៍` · `Cadeaux / អំណោយ`, grille 3 colonnes, khmer 20 px, cible 44 px, focus visible. |
 | `src/routes/coffre/+page.svelte` (CRLF conservé) | `view: 'dates' \| 'events' \| 'gifts'`, deep-link `?v=gifts`, `pushState`/`popstate`, bouton bascule sur la racine Cadeaux, rendu de la vue via **import dynamique** (chunk séparé : le budget du bundle initial du coffre reste intact). |
 
@@ -43,20 +43,20 @@ Cible : `/coffre?v=gifts` sur la base Direction 2 « Jardin de lumière » (1.1.
 - `scripts/seed-gifts.json` : 8 cadeaux / 11 photos (`cadeau-01..11.png`), avec titres et histoires FR + KH, donneur, type, ordre des photos.
 - `scripts/seed-gifts.mjs` : plan à blanc par défaut, `--apply` pour envoyer ; compresse chaque photo avec `sharp` (rotation EXIF, max 1600 px, JPEG q75), signe un PUT `cadeaux/...`, l'envoie, puis `POST /api/coffre/gifts`. Idempotent (saute un cadeau déjà présent avec même `dateStart|title`, `--force` pour outrepasser). Auth : serveur local avec `E2E_AUTH_USER` (bypass DEV-ONLY) ou `GIFTS_AUTH_TOKEN` en Bearer Logto pour un environnement réel.
 
-**Dates du seed** : seul Disneyland (2026-10-29, capture du 29 octobre) est certain. Les autres sont des approximations plausibles entre le 02/11/2026 et le 24/12/2026, toutes modifiables dans l'app :
+**Dates du seed** : dates confirmées par Chetana depuis Google Photos (24/12/2026), toutes modifiables dans l'app. Seules les tasses de Noël (2026-12-15) et le manteau/blazer (2026-12-12) restent à ajuster en app ; les billets Disneyland mentionnent dans leur histoire qu'ils sont valables le 30 novembre 2026 :
 
 | Date | Cadeau | Type | Donneur | Photos |
 |---|---|---|---|---|
-| 2026-10-29 | Disneyland Paris — le premier cadeau pour la France | cadeau | chetana | 10, 11 |
-| 2026-11-05 | Bracelet et bague de Disneyland Paris | cadeau | chetana | 4, 5 |
-| 2026-11-14 | Sa première visite à la tour Eiffel | souvenir | nous | 6, 7 |
-| 2026-11-15 | Le manteau façon travailleuse | cadeau | chetana | 3 |
-| 2026-11-20 | Son premier cocktail | attention | chetana | 8 |
+| 2026-10-19 | Disneyland Paris — le premier cadeau pour la France (billets valables le 30/11/2026) | cadeau | chetana | 10, 11 |
+| 2026-11-17 | Son premier cocktail | attention | chetana | 8 |
+| 2026-11-19 | Sa première visite à la tour Eiffel | souvenir | nous | 6, 7 |
+| 2026-11-21 | Le café crémeux Coffee mate | attention | lys | 1 |
 | 2026-11-28 | Le cadeau de Kevin & Barbara — musée Grévin | souvenir | autres (Kevin & Barbara) | 9 |
-| 2026-12-02 | Le café crémeux Coffee mate | attention | lys | 1 |
-| 2026-12-06 | Les tasses de Noël | cadeau | nous | 2 |
+| 2026-11-30 | Bracelet et bague de Disneyland Paris | cadeau | chetana | 4, 5 |
+| 2026-12-12 | Le manteau façon travailleuse (à ajuster en app) | cadeau | chetana | 3 |
+| 2026-12-15 | Les tasses de Noël (à ajuster en app) | cadeau | nous | 2 |
 
-**Seed testé en local** (Postgres jetable `postgres:16-alpine` sur 54329 + stub S3 local sur 9100 + `npm run dev -- --port 5175` avec `E2E_AUTH_USER`, jamais la prod) : 8 cadeaux créés, 11 chemins `cadeaux/...` envoyés, 2e exécution → `0 créé(s), 8 sauté(s)`. **Pas exécuté sur la prod.** Chemin d'auth prod décrit sans l'exécuter : jeton Bearer de l'app native Logto (accepté par `bearerAuth`) passé via `GIFTS_AUTH_TOKEN`, `BASE_URL=https://lys.chetana.fr`, ou cookie de session ; le bypass `E2E_AUTH_USER` est inactif en production (`NODE_ENV=production` + garde `dev`).
+**Seed testé en local** (Postgres jetable `postgres:16-alpine` sur 54329 + stub S3 local sur 9100 + `npm run dev -- --port 5175` avec `E2E_AUTH_USER`, jamais la prod) : 8 cadeaux créés, 11 chemins `cadeaux/...` envoyés, 2e exécution → `0 créé(s), 8 sauté(s)` (run initial avec les dates approximatives ; le JSON final aux dates confirmées a été validé par `node scripts/seed-gifts.mjs` en plan à blanc : 8 cadeaux / 11 photos). **Pas exécuté sur la prod.** Chemin d'auth prod décrit sans l'exécuter : jeton Bearer de l'app native Logto (accepté par `bearerAuth`) passé via `GIFTS_AUTH_TOKEN`, `BASE_URL=https://lys.chetana.fr`, ou cookie de session ; le bypass `E2E_AUTH_USER` est inactif en production (`NODE_ENV=production` + garde `dev`).
 
 ---
 
@@ -75,6 +75,7 @@ Cible : `/coffre?v=gifts` sur la base Direction 2 « Jardin de lumière » (1.1.
 | `npm run check` (svelte-check) | **0 erreur**, 28 warnings (10 fichiers, préexistants) |
 | `npm run test` (vitest) | **744 tests passés / 36 ignorés** ; seul échec de ce run : `bundle-budget.test.ts` (81 530 > 76 202) avant le passage de la vue Cadeaux en import dynamique — corrigé depuis, mesure `check:bundle` ci-dessous (même fonction `measureCoffreBundle`/`verdict`, non rejouée via vitest : file `heavy` saturée par d'autres sessions). |
 | `TEST_PG_URL=… npx vitest run gifts-store.pg` (Postgres local jetable) | **3 passés** (ordre chronologique date puis id, patch partiel + soft delete, contraintes SQL) |
+| `npx vitest run src/lib/gifts-ui.test.ts` (dont préremplissage EXIF) | **11 passés** (9 existants + EXIF présente / absente) |
 | Playwright `e2e/coffre-gifts.spec.ts` (chromium) | **7 passés** (mobile 390×844 + desktop 1280×720 : 3 onglets, fil horizontal sans débordement, cartes, flèches/scrubber, formulaire ajout/édition/suppression, état vide, erreur+Réessayer, reduced-motion, deep-link) |
 | Playwright `e2e/coffre-gifts.spec.ts` (iphone-14-pro) | non relancé séparément (file `heavy` saturée) — les tests posent eux-mêmes `viewport 390×844` et `1280×720` dans chaque cas et sont passés en chromium |
 | Non-régression `ui-rework`, `maison-555`, `nav-dock`, `coffre-*` (chromium) | **98 passés**, 6 échecs préexistants sans lien (voir note ci-dessous) |
@@ -98,7 +99,7 @@ Sur le run chromium élargi (104 tests, 98 passés), 6 échecs sont préexistant
 
 ## 4. Limites / points à arbitrer
 
-- **Dates approximatives** du seed (sauf Disneyland) à confirmer par Chetana dans l'app.
+- **Dates du seed** : confirmées par Chetana depuis Google Photos ; restent à ajuster en app les tasses de Noël (2026-12-15) et le manteau/blazer (2026-12-12).
 - **`giver_label`** ajouté à la table (nullable) pour porter « Kevin & Barbara » quand `giver=autres` — la spec ne listait pas cette colonne ; le formulaire l'expose et l'affiche en pastille « De Kevin & Barbara » / `ពី Kevin & Barbara`.
 - **Photos** : retirer une photo d'un cadeau ou supprimer le cadeau ne supprime pas l'objet S3 (soft delete, pas de route de suppression `cadeaux/`) — pas de perte de données.
 - **og-image** reste public mais n'accepte que `isValidCoffrePath` ou `isValidGiftPath` strict ; les clés cadeaux contiennent un UUID aléatoire.

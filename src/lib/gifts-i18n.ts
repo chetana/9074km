@@ -30,6 +30,7 @@ export const G = {
 	saved: { fr: 'Cadeau enregistré', kh: 'បានរក្សាទុកអំណោយ' },
 	loading: { fr: 'Chargement des cadeaux…', kh: 'កំពុងផ្ទុកអំណោយ…' },
 	fieldDate: { fr: 'Date du cadeau', kh: 'កាលបរិច្ឆេទអំណោយ' },
+	dateFromPhoto: { fr: 'Date proposée depuis la photo', kh: 'កាលបរិច្ឆេទដែលបានស្នើពីរូបថត' },
 	fieldTitle: { fr: 'Titre', kh: 'ចំណងជើង' },
 	fieldTitleKh: { fr: 'Titre en khmer (optionnel)', kh: 'ចំណងជើងជាភាសាខ្មែរ (ស្រេចចិត្ត)' },
 	fieldStory: { fr: 'L’histoire (optionnel)', kh: 'រឿងរ៉ាវ (ស្រេចចិត្ត)' },

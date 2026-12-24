@@ -1,5 +1,6 @@
 import { MONTHS_FR, MONTHS_KH } from './i18n';
 import { G } from './gifts-i18n';
+import type { ExifData } from './exif';
 import type { GiftDTO, GiftGiver, GiftKind } from './gifts-types';
 
 export const GIFT_KIND_LIST: GiftKind[] = ['attention', 'cadeau', 'souvenir'];
@@ -90,4 +91,16 @@ export function buildGiftSlots(list: GiftDTO[]): GiftSlot[] {
 export function clampSlotIndex(i: number, total: number): number {
 	if (total <= 0) return 0;
 	return Math.max(0, Math.min(total - 1, Math.round(i)));
+}
+
+/**
+ * Date du cadeau proposée depuis l'EXIF des photos choisies : DateTimeOriginal de la première photo
+ * qui en a une (AAAA-MM-JJ, heure murale locale), sinon null (on laisse la date à saisir).
+ */
+export function giftDateFromExif(files: File[], exif: Map<File, ExifData | null>): string | null {
+	for (const f of files) {
+		const day = exif.get(f)?.takenAt?.slice(0, 10);
+		if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+	}
+	return null;
 }

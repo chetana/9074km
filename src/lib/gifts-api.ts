@@ -1,5 +1,6 @@
 import { auth } from './auth'
 import { compressImage } from './compressor'
+import type { ExifData } from './exif'
 import type { GiftDTO, GiftGiver, GiftKind } from './gifts-types'
 
 export class GiftApiError extends Error {
@@ -91,13 +92,17 @@ export interface GiftUploadResult {
 	failed: number
 }
 
-/** Compresse chaque photo (JPEG max 1600 px q0.75, EXIF géré), signe le PUT cadeaux/ puis l'envoie sur S3. */
-export async function uploadGiftPhotos(files: File[], dateStart: string): Promise<GiftUploadResult> {
+/** Compresse chaque photo (JPEG max 1600 px q0.75, EXIF réinjecté si fourni), signe le PUT cadeaux/ puis l'envoie sur S3. */
+export async function uploadGiftPhotos(
+	files: File[],
+	dateStart: string,
+	exif?: Map<File, ExifData | null>,
+): Promise<GiftUploadResult> {
 	const paths: string[] = []
 	let failed = 0
 	for (const file of files) {
 		try {
-			const { blob, contentType } = await compressImage(file)
+			const { blob, contentType } = await compressImage(file, exif?.get(file) ?? null)
 			const type = EXT_BY_TYPE[contentType] ? contentType : 'image/jpeg'
 			if (blob.size > GIFT_UPLOAD_MAX_BYTES) throw new GiftApiError(413, 'too large')
 			const path = giftPath(dateStart, type)

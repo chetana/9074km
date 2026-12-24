@@ -5,8 +5,9 @@
 	import { createGift, patchGift, uploadGiftPhotos, GiftApiError, type GiftBody } from '$lib/gifts-api';
 	import type { GiftDTO, GiftGiver, GiftKind } from '$lib/gifts-types';
 	import { G } from '$lib/gifts-i18n';
-	import { KIND_LABEL, KIND_TONE, GIFT_GIVER_LIST, GIFT_KIND_LIST, giverLabel } from '$lib/gifts-ui';
+	import { KIND_LABEL, KIND_TONE, GIFT_GIVER_LIST, GIFT_KIND_LIST, giverLabel, giftDateFromExif } from '$lib/gifts-ui';
 	import { giftImageUrl } from '$lib/gifts-api';
+	import { loadExif } from '$lib/upload-exif';
 	import { toasts } from '$lib/toast.svelte';
 
 	interface Props {
@@ -26,6 +27,7 @@
 	let giverLabelInput = $state('');
 	let kind = $state<GiftKind>('cadeau');
 	let media = $state<string[]>([]);
+	let dateProposed = $state(false); // date issue de l'EXIF de la photo choisie (modifiable)
 	let uploading = $state(false);
 	let saving = $state(false);
 	let error = $state<string | null>(null);
@@ -42,6 +44,7 @@
 			error = null;
 			saving = false;
 			uploading = false;
+			dateProposed = false;
 			if (gift) {
 				dateStart = gift.dateStart;
 				title = gift.title;
@@ -53,7 +56,7 @@
 				kind = gift.kind;
 				media = [...gift.media];
 			} else {
-				dateStart = todayISO();
+				dateStart = '';
 				title = '';
 				titleKh = '';
 				story = '';
@@ -82,7 +85,14 @@
 		error = null;
 		uploading = true;
 		try {
-			const r = await uploadGiftPhotos(files, dateStart || todayISO());
+			// EXIF lu sur les fichiers ORIGINAUX avant compression ; la 1re photo qui a une date propose la date du cadeau.
+			const load = await loadExif(files);
+			const proposed = giftDateFromExif(files, load.map);
+			if (proposed && dateStart === '' && !dateProposed) {
+				dateStart = proposed;
+				dateProposed = true;
+			}
+			const r = await uploadGiftPhotos(files, dateStart || todayISO(), load.map);
 			media = [...media, ...r.paths];
 			if (r.failed > 0) {
 				toasts.push({ message: G.photosFailed.fr, messageKh: G.photosFailed.kh });
@@ -144,10 +154,17 @@
 			<p class="title-kh kh" lang="km">{gift ? G.editGift.kh : G.newGift.kh}</p>
 		</div>
 
-		<label class="field">
-			<span class="lbl">{G.fieldDate.fr} · <span class="kh" lang="km">{G.fieldDate.kh}</span></span>
-			<input type="date" bind:value={dateStart} required />
-		</label>
+		<div class="field">
+			<label class="date-field">
+				<span class="lbl">{G.fieldDate.fr} · <span class="kh" lang="km">{G.fieldDate.kh}</span></span>
+				<input type="date" bind:value={dateStart} oninput={() => (dateProposed = false)} required />
+			</label>
+			{#if dateProposed}
+				<p class="date-hint" role="status">
+					{G.dateFromPhoto.fr} · <span class="kh" lang="km">{G.dateFromPhoto.kh}</span>
+				</p>
+			{/if}
+		</div>
 
 		<label class="field">
 			<span class="lbl">{G.fieldTitle.fr} · <span class="kh" lang="km">{G.fieldTitle.kh}</span></span>
@@ -244,6 +261,17 @@
 	.title { font-family: var(--font-display); font-size: var(--fs-2xl); color: var(--text); }
 	.title-kh { font-size: var(--fs-xl); color: var(--text-secondary); line-height: var(--lh-kh); }
 	.field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+	.date-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+	.date-hint {
+		align-self: flex-start;
+		padding: 0.2rem 0.6rem;
+		border-radius: var(--radius-sm);
+		background: var(--leaf-wash);
+		border: 1px solid var(--leaf-line);
+		color: var(--leaf-deep);
+		font-size: var(--fs-sm);
+	}
+	.date-hint .kh { font-size: 1rem; line-height: var(--lh-kh); }
 	.lbl { font-size: var(--fs-md); color: var(--text-secondary); font-weight: 600; }
 	.lbl .kh { font-size: var(--fs-xl); }
 	input:not([type='file']), textarea {
