@@ -229,8 +229,8 @@
 		bottom: var(--space-1);
 		left: var(--space-1);
 		font-size: var(--fs-xs);
-		background: color-mix(in srgb, var(--text) 60%, transparent);
-		color: rgba(255,255,255,0.9);
+		background: var(--text);
+		color: #fff;
 		padding: 2px 7px;
 		border-radius: var(--radius-full);
 		max-width: 60%;

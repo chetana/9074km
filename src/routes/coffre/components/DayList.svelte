@@ -3,6 +3,7 @@
 	import { userStore } from '$lib/auth';
 	import { DAYS_FR, DAYS_KH, MONTHS_FR } from '$lib/i18n';
 	import { createSWR } from '$lib/swr.svelte';
+	import { Sprout } from 'lucide-svelte';
 	import DayTile from './DayTile.svelte';
 
 	interface Props {
@@ -121,13 +122,13 @@
 			{/each}
 		</div>
 	{:else if error}
-		<div class="error">
+		<div class="error" role="alert">
 			<p>Erreur de chargement</p>
-			<button onclick={() => swr.refresh()}>Réessayer</button>
+			<button type="button" onclick={() => swr.refresh()}>Réessayer</button>
 		</div>
 	{:else if items && items.length === 0}
 		<div class="empty">
-			<span class="empty-icon">🌱</span>
+			<span class="empty-icon"><Sprout size={34} strokeWidth={1.8} aria-hidden="true" /></span>
 			<p>Aucun jour dans ce mois</p>
 		</div>
 	{:else}
@@ -153,31 +154,33 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
+		width: 100%;
+		max-width: 900px;
+		margin: 0 auto;
 	}
 
 	.garden-header {
 		text-align: center;
 		padding: var(--space-3) var(--space-4);
-		background: color-mix(in srgb, var(--surface) 85%, transparent);
-		border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+		background: var(--surface);
+		border: 1px solid var(--line, var(--border-soft));
 		border-radius: var(--radius-md);
-		box-shadow: 0 2px 12px color-mix(in srgb, var(--accent) 8%, transparent);
+		box-shadow: 0 2px 0 rgba(34, 53, 43, 0.04), 0 14px 26px -22px rgba(46, 106, 78, 0.4);
 	}
 
 	.garden-header h2 {
+		font-family: var(--font-display);
 		font-size: var(--fs-2xl);
-		font-weight: 600;
-		color: var(--accent-warm);
+		font-weight: 700;
+		color: var(--leaf-deep, var(--accent-deep));
 		letter-spacing: -0.01em;
 		text-transform: capitalize;
-		text-shadow: 0 1px 2px rgba(255, 255, 255, 0.5);
 	}
 
 	.subtitle {
 		font-size: var(--fs-sm);
-		color: var(--text);
+		color: var(--text-secondary);
 		margin-top: var(--space-1);
-		opacity: 0.7;
 	}
 
 	.grid {
@@ -217,11 +220,17 @@
 	}
 
 	.error button {
-		padding: var(--space-2) var(--space-4);
-		border: 1px solid var(--border);
+		min-height: var(--btn-tap);
+		padding: 0 var(--space-4);
+		border: 1px solid var(--line-strong, var(--border));
 		border-radius: var(--radius-sm);
-		color: var(--accent);
+		background: var(--surface);
+		color: var(--leaf-deep, var(--accent-text));
+		font-weight: 600;
+		transition: background-color 0.16s ease, transform 0.12s ease;
 	}
+	.error button:hover { background: var(--leaf-wash, var(--raised)); }
+	.error button:active { transform: scale(0.96); }
 
 	.empty {
 		text-align: center;
@@ -234,6 +243,12 @@
 	}
 
 	.empty-icon {
-		font-size: 3rem;
+		width: 3.5rem;
+		height: 3.5rem;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: var(--leaf-wash, var(--raised));
+		color: var(--leaf-deep, var(--accent-deep));
 	}
 </style>

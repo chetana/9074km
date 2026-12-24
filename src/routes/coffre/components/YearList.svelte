@@ -78,12 +78,12 @@
 			<div class="skeleton"></div>
 		{/each}
 	{:else if error}
-		<div class="error">
+		<div class="error" role="alert">
 			<p>Erreur de chargement</p>
-			<button onclick={() => swr.refresh()}>Réessayer</button>
+			<button type="button" onclick={() => swr.refresh()}>Réessayer</button>
 		</div>
 	{:else if items && items.length === 0}
-		<div class="empty">Aucune photo pour l'instant 🌸</div>
+		<div class="empty">Aucune photo pour l'instant</div>
 	{:else}
 		{#each items ?? [] as item, i}
 			<button
@@ -112,6 +112,9 @@
 		flex-direction: column;
 		gap: var(--space-2);
 		padding: var(--space-4);
+		width: 100%;
+		max-width: 900px;
+		margin: 0 auto;
 	}
 
 	.card {
@@ -119,13 +122,13 @@
 		align-items: center;
 		gap: var(--space-3);
 		background: var(--surface);
-		border: 1px solid var(--border-soft);
+		border: 1px solid var(--line, var(--border-soft));
 		border-radius: var(--radius-pebble);
 		padding: var(--space-4) var(--space-5, 1.25rem);
 		text-align: left;
-		transition: border-color var(--transition), transform var(--transition);
+		transition: border-color 0.16s ease, transform 0.14s ease, background-color 0.16s ease;
 		width: 100%;
-		box-shadow: var(--shadow-sm);
+		box-shadow: 0 2px 0 rgba(34, 53, 43, 0.04), 0 18px 30px -26px rgba(46, 106, 78, 0.45);
 	}
 	/* Photo de couverture : voile crème pour garder le texte lisible quelle que soit la photo
 	   (plan de modernisation P6, 23/09/2026). */
@@ -136,8 +139,8 @@
 	}
 
 	.card:hover {
-		border-color: var(--accent);
-		transform: translateX(3px);
+		border-color: var(--leaf, var(--accent));
+		background: color-mix(in srgb, var(--leaf-wash, var(--raised)) 30%, var(--surface));
 	}
 
 	.year {
@@ -192,15 +195,21 @@
 	}
 
 	.error button {
-		padding: var(--space-2) var(--space-4);
-		border: 1px solid var(--border);
+		min-height: var(--btn-tap);
+		padding: 0 var(--space-4);
+		border: 1px solid var(--line-strong, var(--border));
 		border-radius: var(--radius-sm);
-		color: var(--accent-text);
+		background: var(--surface);
+		color: var(--leaf-deep, var(--accent-text));
+		font-weight: 600;
+		transition: background-color 0.16s ease, transform 0.12s ease;
 	}
+	.error button:hover { background: var(--leaf-wash, var(--raised)); }
+	.error button:active { transform: scale(0.96); }
 
 	.empty {
 		text-align: center;
 		padding: var(--space-12);
-		color: var(--muted);
+		color: var(--ink-soft, var(--muted));
 	}
 </style>

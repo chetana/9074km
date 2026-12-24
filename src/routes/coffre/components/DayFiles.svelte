@@ -33,6 +33,7 @@
 	import DaysChipBar from './DaysChipBar.svelte';
 	import NoteField from './NoteField.svelte';
 	import FileTile from './FileTile.svelte';
+	import { Trash2 } from 'lucide-svelte';
 	import FabUpload from './FabUpload.svelte';
 	import FileViewer from './FileViewer.svelte';
 	import EventPicker from './EventPicker.svelte';
@@ -558,9 +559,9 @@
 				{#if selected.size < mediaItems.length}
 					<button onclick={selectAllDay} class="select-all">{T.selectAll.fr} ({mediaItems.length}) <span lang="km">{T.selectAll.kh}</span></button>
 				{/if}
-				<button onclick={() => (pickerOpen = true)} class="event-btn">{T.addTo.fr} <span lang="km">{T.addTo.kh}</span></button>
-				<button onclick={deleteSelected} class="delete-btn">🗑 Supprimer</button>
-				<button onclick={clearSelection}>Annuler</button>
+				<button type="button" onclick={() => (pickerOpen = true)} class="event-btn">{T.addTo.fr} <span lang="km">{T.addTo.kh}</span></button>
+				<button type="button" onclick={deleteSelected} class="delete-btn"><Trash2 size={16} strokeWidth={1.9} aria-hidden="true" /> Supprimer</button>
+				<button type="button" onclick={clearSelection} class="cancel-btn">Annuler</button>
 			</div>
 		</div>
 	{/if}
@@ -590,6 +591,11 @@
 			{#each [1,2,3,4,5,6] as _}
 				<div class="skeleton"></div>
 			{/each}
+		{:else if swrItems.error && items.length === 0}
+			<div class="empty" role="alert">
+				<p>Erreur de chargement</p>
+				<button type="button" class="retry-btn" onclick={() => swrItems.refresh()}>Réessayer</button>
+			</div>
 		{:else if mediaItems.length === 0}
 			<div class="empty">
 				<p>Aucun fichier · គ្មានឯកសារ</p>
@@ -701,20 +707,30 @@
 	}
 
 	.delete-btn {
-		color: #ff6b6b;
+		color: var(--terra-deep, #8a3519);
 	}
 
-	.event-btn, .select-all {
+	.event-btn, .select-all, .delete-btn, .cancel-btn {
 		display: flex;
-		flex-direction: column;
+		flex-direction: row;
 		align-items: center;
 		justify-content: center;
+		gap: 5px;
 		line-height: 1.2;
 		white-space: nowrap;
-		color: var(--accent-text);
+		color: var(--leaf-deep, var(--accent-text));
 		font-weight: 600;
 		min-height: var(--btn-tap);
+		padding: 0 var(--space-2);
+		border-radius: var(--radius-sm);
+		transition: background-color 0.16s ease, transform 0.12s ease;
 	}
+	.delete-btn {
+		color: var(--terra-deep, #8a3519);
+	}
+	.event-btn:hover, .select-all:hover, .cancel-btn:hover { background: var(--leaf-wash, var(--raised)); }
+	.delete-btn:hover { background: var(--terra-wash, var(--raised)); }
+	.event-btn:active, .select-all:active, .delete-btn:active, .cancel-btn:active { transform: scale(0.96); }
 
 	.selection-bar {
 		flex-direction: column;
@@ -729,7 +745,7 @@
 	}
 
 	.event-btn, .select-all { flex: 1; }
-	.event-btn span, .select-all span { font-size: var(--fs-xl); line-height: var(--lh-kh); }
+	.event-btn span, .select-all span { font-size: 16px; line-height: var(--lh-kh); }
 
 	/* Grid */
 	.grid {
@@ -761,10 +777,25 @@
 	.empty {
 		grid-column: 1 / -1;
 		display: flex;
+		flex-direction: column;
+		gap: 10px;
 		align-items: center;
 		justify-content: center;
 		padding: 48px 16px;
-		color: var(--muted);
-		font-size: 14px;
+		color: var(--text-secondary);
+		font-size: 15px;
+		text-align: center;
 	}
+	.retry-btn {
+		min-height: var(--btn-tap);
+		padding: 0 var(--space-4);
+		border: 1px solid var(--line-strong, var(--border));
+		border-radius: var(--radius-sm);
+		background: var(--surface);
+		color: var(--leaf-deep, var(--accent-text));
+		font-weight: 600;
+		transition: background-color 0.16s ease, transform 0.12s ease;
+	}
+	.retry-btn:hover { background: var(--leaf-wash, var(--raised)); }
+	.retry-btn:active { transform: scale(0.96); }
 </style>

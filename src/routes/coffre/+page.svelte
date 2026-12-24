@@ -11,7 +11,7 @@
 	import DayList from './components/DayList.svelte';
 	import DayFiles from './components/DayFiles.svelte';
 	import Breadcrumb from './components/Breadcrumb.svelte';
-	import { Sparkles, Inbox } from 'lucide-svelte';
+	import { Sparkles, Inbox, CalendarDays, Film, LockKeyhole } from 'lucide-svelte';
 	import { suggestionBar } from '$lib/suggestion-bar.svelte';
 	import { T as EV } from '$lib/events-i18n';
 	import FabUpload from './components/FabUpload.svelte';
@@ -260,7 +260,7 @@
 		{:else}
 			<!-- Auth gate standard -->
 			<div class="auth-gate">
-				<div class="lock">🗝️</div>
+				<div class="lock"><LockKeyhole size={34} strokeWidth={1.8} aria-hidden="true" /></div>
 				<h2>Coffre · ប្រអប់</h2>
 				<p>Connecte-toi pour accéder aux souvenirs</p>
 				<button class="btn-google" onclick={() => auth.signIn()}>
@@ -297,13 +297,21 @@
 			{/if}
 			<div class="header-actions">
 				{#if day !== null}
-					<a href="/fiancailles?y={year}&m={month}&d={day}" class="icon-btn" title="Galerie PS3 · រូបថត">🎞️</a>
+					<a href="/fiancailles?y={year}&m={month}&d={day}" class="icon-btn" title="Galerie PS3 · រូបថត" aria-label="Galerie PS3 · រូបថត">
+						<Film size={20} strokeWidth={1.9} aria-hidden="true" />
+					</a>
 				{/if}
 				{#if year === null && view === 'dates'}
-					<button class="icon-btn" onclick={goToday} title="Aujourd'hui · ថ្ងៃនេះ">📅</button>
+					<button class="icon-btn" type="button" onclick={goToday} title="Aujourd'hui · ថ្ងៃនេះ" aria-label="Aujourd'hui · ថ្ងៃនេះ">
+						<CalendarDays size={20} strokeWidth={1.9} aria-hidden="true" />
+					</button>
 				{/if}
-				<button class="icon-btn" onclick={() => auth.signOut()} title="Déconnexion">
-					<img src={$userStore.picture} alt={$userStore.name} class="avatar" />
+				<button class="icon-btn" type="button" onclick={() => auth.signOut()} title="Déconnexion" aria-label="Déconnexion">
+					{#if $userStore.picture}
+						<img src={$userStore.picture} alt="" class="avatar" />
+					{:else}
+						<span class="avatar-fallback" aria-hidden="true">{($userStore.name?.trim()[0] ?? '?').toUpperCase()}</span>
+					{/if}
 				</button>
 			</div>
 		</header>
@@ -441,7 +449,15 @@
 		text-align: center;
 	}
 
-	.lock { font-size: 3rem; }
+	.lock {
+		width: 4rem;
+		height: 4rem;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		background: var(--leaf-wash, var(--raised));
+		color: var(--leaf-deep, var(--accent-deep));
+	}
 
 	h2 {
 		font-size: var(--fs-2xl);
@@ -477,7 +493,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: calc(0.5rem + env(safe-area-inset-top, 0px)) var(--space-4) 0.5rem;
+		gap: var(--space-2);
+		padding: calc(0.65rem + env(safe-area-inset-top, 0px)) var(--space-4) 0.55rem;
 		flex-shrink: 0;
 		position: relative;
 		z-index: 2;
@@ -501,28 +518,49 @@
 	}
 
 	.icon-btn {
-		font-size: var(--fs-xl);
-		min-width: var(--btn-tap);
-		min-height: var(--btn-tap);
+		width: var(--btn-tap);
+		height: var(--btn-tap);
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		padding: var(--space-1);
-		border-radius: var(--radius-sm);
-		background: none;
-		transition: transform 0.15s;
+		padding: 0;
+		border-radius: 12px;
+		color: var(--ink-soft, var(--text-secondary));
+		background: transparent;
+		transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+	}
+
+	.icon-btn:hover {
+		background: var(--leaf-wash, var(--raised));
+		color: var(--leaf-deep, var(--accent-deep));
 	}
 
 	.icon-btn:active {
-		transform: scale(0.86);
+		transform: scale(0.94);
+		background: var(--leaf-wash, var(--raised));
 	}
 
 	.avatar {
-		width: 1.75rem;
-		height: 1.75rem;
+		width: 30px;
+		height: 30px;
 		border-radius: var(--radius-full);
-		border: 1.5px solid var(--border);
+		border: 1px solid var(--line, var(--border));
+		object-fit: cover;
 		display: block;
+	}
+
+	.avatar-fallback {
+		width: 30px;
+		height: 30px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: var(--leaf-wash, var(--raised));
+		color: var(--leaf-deep, var(--accent-deep));
+		font-family: var(--font-display);
+		font-size: 15px;
+		font-weight: 700;
+		line-height: 1;
 	}
 
 	/* Content */

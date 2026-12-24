@@ -309,7 +309,7 @@
 		border-radius: var(--radius-full);
 		color: var(--muted-text);
 	}
-	.search input { flex: 1; min-width: 0; border: none; background: none; outline: none; font-size: 1rem; color: var(--text); }
+	.search input { flex: 1; min-width: 0; min-height: 44px; border: none; background: none; outline: none; font-size: 1rem; color: var(--text); }
 	.more-btn, .view-btn { width: var(--btn-tap); height: var(--btn-tap); border-radius: var(--radius-full); background: var(--surface); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--text-secondary); }
 	.mi { display: flex; align-items: center; gap: var(--space-3); min-height: 3.25rem; padding: 0 var(--space-3); border-radius: var(--radius-md); font-size: var(--fs-lg); text-align: left; background: var(--surface-2); width: 100%; }
 	.mi .kh { font-size: var(--fs-xl); color: var(--text-secondary); }

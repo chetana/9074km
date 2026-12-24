@@ -3,6 +3,8 @@ import { SCREENS } from './support/coffre-screens'
 import { mockCoffre } from './support/coffre-mocks'
 
 // Mesures automatiques par écran (iPhone 14 Pro, zones sûres simulées par CDP : haut 59, bas 34).
+const PW_CHROME_PATH = process.env.PW_CHROME_PATH
+if (PW_CHROME_PATH) test.use({ launchOptions: { executablePath: PW_CHROME_PATH } })
 test.use({ baseURL: 'http://localhost:5174' })
 const H = 852
 const SAFE_TOP = 59

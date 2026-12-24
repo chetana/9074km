@@ -17,10 +17,12 @@
 
 	// Titre contextuel + un seul bouton retour, plutôt qu'une pile de pilules — le fil d'Ariane
 	// complet reste affiché en sous-titre discret (plan de modernisation P6, 22/09/2026).
-	const title = $derived(onEventBack ? 'Évènement' : (day ?? month ?? year ?? 'Coffre · ប្រអប់'));
+	const isRoot = $derived(!onEventBack && !year && !month && !day);
+	const title = $derived(onEventBack ? 'Évènement' : (day ?? month ?? year ?? 'Coffre'));
 	const onBack = $derived(onEventBack ?? (day ? onMonth : month ? onYear : year ? onCoffre : null));
+	// À la racine, le titre « Coffre · ប្រអប់ » suffit : pas de sous-titre « Coffre » dupliqué.
 	const trail = $derived(
-		onEventBack ? 'Coffre › Évènements' : ['Coffre', year, month].filter((p): p is string => !!p).join(' › ')
+		onEventBack ? 'Coffre › Évènements' : isRoot ? '' : ['Coffre', year, month].filter((p): p is string => !!p).join(' › ')
 	);
 </script>
 
@@ -32,7 +34,7 @@
 		<span class="title">
 			{#if onEventBack}Évènement · <span lang="km">ព្រឹត្តិការណ៍</span>{:else if !day && !month && !year}Coffre · <span lang="km">ប្រអប់</span>{:else}{title}{/if}{#if fileCount !== null}&thinsp;<span class="count">({fileCount})</span>{/if}
 		</span>
-		{#if trail !== title}<span class="trail">{trail}</span>{/if}
+		{#if trail && trail !== title}<span class="trail">{trail}</span>{/if}
 	</div>
 </nav>
 
@@ -53,9 +55,15 @@
 		width: var(--btn-tap);
 		height: var(--btn-tap);
 		flex-shrink: 0;
-		color: var(--muted-glyph);
+		border-radius: var(--radius-sm);
+		color: var(--ink-soft, var(--text-secondary));
+		transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 	}
-	.back-btn:hover { color: var(--accent-text); }
+	.back-btn:hover {
+		background: var(--leaf-wash, var(--raised));
+		color: var(--leaf-deep, var(--accent-text));
+	}
+	.back-btn:active { transform: scale(0.94); }
 
 	.breadcrumb-txt {
 		display: flex;
@@ -67,13 +75,15 @@
 
 	.title {
 		font-family: var(--font-display);
-		font-size: var(--fs-lg);
-		font-weight: 600;
+		font-size: var(--fs-xl);
+		font-weight: 700;
+		line-height: 1.15;
 		color: var(--text);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	.title :lang(km) { font-size: var(--fs-xl); font-weight: 500; color: var(--text-secondary); }
 
 	.trail {
 		font-size: var(--fs-xs);
