@@ -45,10 +45,14 @@
 		for (let p = el.parentElement; p; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
 		return null;
 	}
-	// Scène + curseur tiennent entre le haut du carrousel (sans défilement) et le haut du dock.
+	// Scène + curseur tiennent entre le haut du carrousel (sans défilement) et la limite basse.
+	// En Direction 2, le .nav-dock est une barre HAUTE sur desktop (top ≈ 0) : ne l'utiliser comme
+	// limite basse que s'il est réellement en bas de l'écran (pilule mobile), sinon le viewport.
 	function measure() {
 		if (!rootEl) return;
-		const dockTop = document.querySelector('.nav-dock')?.getBoundingClientRect().top ?? innerHeight;
+		const dockEl = document.querySelector('.nav-dock');
+		const dr = dockEl?.getBoundingClientRect();
+		const dockTop = dr && dr.top > innerHeight / 2 ? dr.top : innerHeight;
 		const top = rootEl.getBoundingClientRect().top + (scroller(rootEl)?.scrollTop ?? 0);
 		const fit = fitStage(dockTop - top - 8, SCRUB_H, tight);
 		if (Math.abs(fit.stageH - stageH) > 1) stageH = fit.stageH;
