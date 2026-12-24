@@ -97,7 +97,7 @@
 			<circle cx="236" cy="185" r="41" fill="#FFF9F0" stroke="#E6C3B2" stroke-width="4" />
 			<circle class="window-pane" cx="236" cy="185" r="35" />
 			<g clip-path="url(#m-clip-che)">
-				<image class="avatar-img" href="/maison/avatar-chetana.webp" x="202" y="151" width="68" height="68" preserveAspectRatio="xMidYMid slice" />
+				<image class="avatar-img" href="/maison/avatar-chetana.webp?v=2" x="202" y="151" width="68" height="68" preserveAspectRatio="xMidYMid slice" />
 			</g>
 			<circle cx="236" cy="185" r="35" fill="none" stroke="#EAC7B7" stroke-width="2" opacity="0.85" />
 			<rect x="210" y="219" width="52" height="11" rx="5.5" fill="#A54323" />
@@ -111,7 +111,7 @@
 			<circle cx="404" cy="185" r="41" fill="#FFF9F0" stroke="#E6C3B2" stroke-width="4" />
 			<circle class="window-pane" cx="404" cy="185" r="35" />
 			<g clip-path="url(#m-clip-lys)">
-				<image class="avatar-img" href="/maison/avatar-lys.webp" x="370" y="151" width="68" height="68" preserveAspectRatio="xMidYMid slice" />
+				<image class="avatar-img" href="/maison/avatar-lys.webp?v=2" x="370" y="151" width="68" height="68" preserveAspectRatio="xMidYMid slice" />
 			</g>
 			<circle cx="404" cy="185" r="35" fill="none" stroke="#EAC7B7" stroke-width="2" opacity="0.85" />
 			<rect x="378" y="219" width="52" height="11" rx="5.5" fill="#A54323" />

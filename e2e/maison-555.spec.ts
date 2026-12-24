@@ -147,8 +147,8 @@ for (const vp of VIEWPORTS) {
 					els.map((el) => el.getAttribute('href')),
 				);
 				expect(hrefs.sort()).toEqual([
-					'/maison/avatar-chetana.webp',
-					'/maison/avatar-lys.webp',
+					'/maison/avatar-chetana.webp?v=2',
+					'/maison/avatar-lys.webp?v=2',
 				]);
 				const animations = await page.evaluate(() =>
 					Array.from(document.querySelectorAll('.scene *')).map((el) => getComputedStyle(el).animationName),
