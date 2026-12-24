@@ -74,6 +74,7 @@
 	class:align-right={align === 'right'}
 	style:translate={offset}
 	role="menu"
+	tabindex="-1"
 	aria-label="Actions sur le message"
 	onclick={(e) => e.stopPropagation()}
 >
@@ -114,7 +115,7 @@
 		top: 0;
 		left: calc(100% + 8px);
 		z-index: 6;
-		width: 10rem;
+		width: 11rem;
 		transform-origin: top left;
 		background: var(--surface);
 		border-radius: var(--radius-xl);
@@ -142,8 +143,8 @@
 		margin-bottom: 4px;
 	}
 	.menu-emoji {
-		width: 2.1rem;
-		height: 2.1rem;
+		width: 44px;
+		height: 44px;
 		border-radius: 50%;
 		font-size: 1.05rem;
 		display: flex;
@@ -159,7 +160,8 @@
 		align-items: center;
 		gap: 0.6rem;
 		width: 100%;
-		padding: 0.6rem 0.5rem;
+		min-height: 44px;
+		padding: 0.5rem 0.5rem;
 		font-size: var(--fs-md);
 		color: var(--text);
 		border-radius: 0.75rem;
@@ -176,10 +178,15 @@
 	.menu-listen-label :global(svg) { color: var(--muted-glyph); flex-shrink: 0; }
 	.menu-listen-langs { display: flex; justify-content: space-between; gap: 4px; }
 	.menu-lang-btn {
+		min-width: 44px;
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		padding: 3px 4px;
-		border-radius: var(--radius-full);
-		border: 1px solid var(--border-soft);
-		background: var(--raised);
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: var(--bg-2);
 		transition: background 0.15s ease;
 	}
 	.menu-lang-btn:hover,

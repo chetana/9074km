@@ -37,11 +37,11 @@
 		line-height: var(--lh-kh, 1.4);
 	}
 	.toast.copy {
-		background: var(--accent);
-		color: var(--on-accent);
+		background: var(--leaf-deep);
+		color: #fff;
 	}
 	.toast.error {
-		background: color-mix(in srgb, #e53935 90%, transparent);
+		background: #8a1f2a;
 		color: #fff;
 		animation-duration: 3s;
 	}

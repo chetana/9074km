@@ -132,45 +132,28 @@ for (const vp of VIEWPORTS) {
 					await expect(glow).toHaveCSS('opacity', '0');
 				}
 
-				// Étoiles : opacité de scène selon l'heure (0 le jour, partielle au crépuscule, 1 la nuit).
-				const starsOpacity = parseFloat(await page.locator('.stars').evaluate((el) => getComputedStyle(el).opacity));
-				if (p.stars === 'zero') expect(starsOpacity).toBe(0);
-				else if (p.stars === 'full') expect(starsOpacity).toBe(1);
-				else expect(starsOpacity).toBeGreaterThan(0);
+				// Direction « Jardin de lumière » : plus de ciel sombre, plus d'étoiles ni d'animations en boucle.
+				await expect(page.locator('.stars')).toHaveCount(0);
+				await expect(page.locator('.smoke')).toHaveCount(0);
+				await expect(page.locator('.blink')).toHaveCount(0);
+				const sceneBg = await page.locator('.scene').evaluate((el) => getComputedStyle(el).backgroundImage);
+				expect(sceneBg).toContain('rgb(227, 242, 236)');
+				expect(sceneBg).not.toContain('rgb(62, 58, 120)');
+				expect(await page.locator('.sky').count()).toBe(0);
 
-				// Avatars locaux : 2 base + 2 frames de clignement (WebP redimensionnés locaux).
+				// Avatars locaux : 2 images fixes (WebP redimensionnés locaux), sans clignement animé.
 				await expect(page.locator('image.avatar-img')).toHaveCount(2);
-				await expect(page.locator('image.blink')).toHaveCount(2);
-				const hrefs = await page.locator('image.avatar-img, image.blink').evaluateAll((els) =>
+				const hrefs = await page.locator('image.avatar-img').evaluateAll((els) =>
 					els.map((el) => el.getAttribute('href')),
 				);
 				expect(hrefs.sort()).toEqual([
-					'/maison/avatar-chetana-blink.webp',
 					'/maison/avatar-chetana.webp',
-					'/maison/avatar-lys-blink.webp',
 					'/maison/avatar-lys.webp',
 				]);
-
-				// Clignements et respiration désynchronisés (périodes différentes).
-				const anim = await page.evaluate(() => {
-					const cs = (sel: string) => getComputedStyle(document.querySelector(sel)!);
-					return {
-						blinkChe: cs('.blink-che').animationName,
-						blinkLys: cs('.blink-lys').animationName,
-						blinkCheDur: cs('.blink-che').animationDuration,
-						blinkLysDur: cs('.blink-lys').animationDuration,
-						breatheChe: cs('.breathe-che').animationName,
-						breatheLys: cs('.breathe-lys').animationName,
-						breatheCheDur: cs('.breathe-che').animationDuration,
-						breatheLysDur: cs('.breathe-lys').animationDuration,
-					};
-				});
-				expect(anim.blinkChe).toMatch(/blink-che$/);
-				expect(anim.blinkLys).toMatch(/blink-lys$/);
-				expect(anim.blinkCheDur).not.toBe(anim.blinkLysDur);
-				expect(anim.breatheChe).toMatch(/breathe$/);
-				expect(anim.breatheLys).toMatch(/breathe$/);
-				expect(anim.breatheCheDur).not.toBe(anim.breatheLysDur);
+				const animations = await page.evaluate(() =>
+					Array.from(document.querySelectorAll('.scene *')).map((el) => getComputedStyle(el).animationName),
+				);
+				expect(animations.filter((n) => n !== 'none')).toEqual([]);
 
 				// Phnom Penh : +6h en hiver (UTC+1 → UTC+7), état jour/nuit selon l'heure locale.
 				await expect(page.locator('.pp-strip')).toContainText('Phnom Penh');
@@ -179,7 +162,7 @@ for (const vp of VIEWPORTS) {
 
 				// Khmer lisible (>= 13 px, interligne >= 1.55, pas d'italique).
 				await expectKhmerReadable(page, '.date-kh');
-				await expectKhmerReadable(page, '.hero-kh');
+				await expectKhmerReadable(page, '.phase-kh');
 				await expectKhmerReadable(page, '.kh-sub');
 
 				await expectNoHorizontalOverflow(page);
@@ -217,7 +200,7 @@ for (const vp of VIEWPORTS) {
 			expect(remoteImages).toEqual([]);
 		});
 
-		test('réduit les animations en prefers-reduced-motion', async ({ page }) => {
+		test('reduced motion et nuit claire : aucune animation, transitions coupées', async ({ page }) => {
 			const errors = trackErrors(page);
 			await mockApis(page);
 			await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -227,30 +210,20 @@ for (const vp of VIEWPORTS) {
 
 			const m = await page.evaluate(() => {
 				const cs = (sel: string) => getComputedStyle(document.querySelector(sel)!);
+				const anims = Array.from(document.querySelectorAll('.scene *'))
+					.map((el) => getComputedStyle(el).animationName)
+					.filter((n) => n !== 'none');
 				return {
-					star: cs('.star').animationName,
-					cloud: cs('.cloud-1').animationName,
-					breathe: cs('.breathe-che').animationName,
-					blinkChe: cs('.blink-che').animationName,
-					blinkLys: cs('.blink-lys').animationName,
-					blinkOpacity: cs('.blink-che').opacity,
-					smoke: cs('.smoke').animationName,
-					smokeOpacity: cs('.smoke').opacity,
-					sceneTransition: cs('.scene').transitionDuration,
-					starsOpacity: cs('.stars').opacity,
+					anims,
+					paneTransition: cs('.window-pane').transitionDuration,
+					bg: cs('.scene').backgroundImage,
+					lit: document.querySelector('.scene')!.classList.contains('is-lit'),
 				};
 			});
-			expect(m.star).toBe('none');
-			expect(m.cloud).toBe('none');
-			expect(m.breathe).toBe('none');
-			expect(m.blinkChe).toBe('none');
-			expect(m.blinkLys).toBe('none');
-			expect(m.blinkOpacity).toBe('0');
-			expect(m.smoke).toBe('none');
-			expect(m.smokeOpacity).toBe('0');
-			expect(m.sceneTransition).toBe('0s');
-			// Les étoiles restent visibles en version statique la nuit.
-			expect(m.starsOpacity).toBe('1');
+			expect(m.anims).toEqual([]);
+			expect(m.lit).toBe(true);
+			expect(parseFloat(m.paneTransition)).toBeLessThanOrEqual(0.001);
+			expect(m.bg).toContain('rgb(227, 242, 236)');
 			await shot(page, `${vp.label}-reduced-motion`);
 			expect(errors).toEqual([]);
 		});

@@ -84,7 +84,7 @@
 		>
 			{#if isPending || isSpeaking}
 				<div class="magic-loader">
-					<span class="magic-sparkle">✨</span>
+					<span class="magic-spinner" aria-hidden="true"></span>
 					<span>{isSpeaking ? (userLang === 'kh' ? 'កំពុងអាន...' : 'Lecture...') : (userLang === 'kh' ? 'កំពុងកែប្រែ...' : 'Traduction...')}</span>
 				</div>
 			{/if}
@@ -93,7 +93,7 @@
 				{#if imageUrl}
 					<img class="bubble-img" src={imageUrl} alt="" loading="lazy" />
 				{:else}
-					<div class="bubble-img-loading">⏳</div>
+					<div class="bubble-img-loading"><span class="img-spinner" aria-hidden="true"></span></div>
 				{/if}
 			{/if}
 			{#if msg.fr || msg.en || msg.kh}
@@ -111,7 +111,7 @@
 							{:else}
 								{userLang === 'kh' ? 'មើលជា' : 'Voir en'} {otherTranslations.map(toggleLangLabel).join(' · ')}
 							{/if}
-							<ChevronDown size={11} class="chev" style={showTranslations ? 'transform:rotate(180deg)' : ''} />
+							<ChevronDown size={15} class="chev" style={showTranslations ? 'transform:rotate(180deg)' : ''} />
 						</button>
 						{#if showTranslations}
 							<div class="i18n-more">
@@ -162,91 +162,89 @@
 	.bubble-wrapper.mine { align-items: flex-end; }
 	.bubble-wrapper:not(.mine) { align-items: flex-start; }
 
-	/* Lecture vocale : état visuel sobre (le loader « Lecture... » suffit), sans animation
-	   infinie ni pointer-events:none — le menu Arrêter doit rester cliquable pendant la lecture. */
-	.bubble-wrapper.is-speaking {
-		opacity: 0.92;
-	}
+	.bubble-wrapper.is-speaking { opacity: 0.92; }
 	.bubble-wrapper.is-pending {
-		opacity: 0.7;
-		filter: grayscale(0.2);
-		animation: pulse-bubble 1.5s infinite ease-in-out;
+		opacity: 0.72;
 		pointer-events: none;
-	}
-	@keyframes pulse-bubble {
-		0%, 100% { transform: scale(1); }
-		50% { transform: scale(0.98); opacity: 0.5; }
 	}
 
 	.bubble-anchor {
 		position: relative;
-		max-width: 80%;
+		max-width: 88%;
 	}
 
 	.author-label {
-		font-size: var(--fs-xs);
-		color: var(--muted);
-		padding-left: var(--space-2);
-		margin-bottom: 2px;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-family: var(--font-display);
+		font-size: 15px;
+		font-weight: 700;
+		color: var(--ink);
+		padding-left: 2px;
+		margin-bottom: 6px;
+	}
+	.author-label::before {
+		content: '';
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--terra);
+		flex-shrink: 0;
 	}
 
 	.bubble {
-		background: linear-gradient(160deg, var(--surface), color-mix(in srgb, var(--accent) 6%, var(--surface)) 85%);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-xl);
-		border-top-left-radius: var(--radius-xl);
-		padding: var(--space-3) var(--space-4);
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 24px 24px 24px 8px;
+		padding: 13px 15px 9px;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1);
+		gap: 4px;
 		position: relative;
-		box-shadow: var(--shadow-sm);
+		box-shadow: 0 1px 0 rgba(34, 53, 43, 0.04);
 		cursor: pointer;
-		animation: msg-in-left 0.32s cubic-bezier(0.34, 1.4, 0.64, 1);
+		transition: border-color 0.18s ease, box-shadow 0.18s ease;
+		animation: msg-in-left 0.26s cubic-bezier(0.34, 1.4, 0.64, 1);
 	}
-	/* Seule la dernière bulle d'un groupe garde la "queue" (coin moins arrondi) — les autres sont
-	   uniformément arrondies (regroupement, plan de modernisation P7, 22/09/2026). */
-	.bubble:not(.mine).tail { border-top-left-radius: 8px; }
+	.bubble:hover {
+		border-color: var(--line-strong);
+		box-shadow: 0 8px 20px -18px rgba(34, 53, 43, 0.5);
+	}
+	.bubble:not(.mine).tail { border-bottom-left-radius: 8px; }
 	.bubble.mine {
-		background: linear-gradient(
-			150deg,
-			color-mix(in srgb, var(--accent) 45%, white) 0%,
-			color-mix(in srgb, var(--accent) 55%, white) 68%,
-			color-mix(in srgb, var(--accent-warm) 45%, white) 100%
-		);
-		border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-		border-radius: var(--radius-xl);
-		border-top-right-radius: var(--radius-xl);
-		box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-		color: var(--on-accent);
-		animation: msg-in-right 0.32s cubic-bezier(0.34, 1.4, 0.64, 1);
+		background: var(--leaf-wash);
+		border: 1px solid var(--leaf-line);
+		border-radius: 24px 24px 8px 24px;
+		color: var(--ink);
+		animation: msg-in-right 0.26s cubic-bezier(0.34, 1.4, 0.64, 1);
 	}
-	.bubble.mine.tail { border-top-right-radius: 8px; }
+	.bubble.mine.tail { border-bottom-right-radius: 8px; }
 
 	.bubble.selected {
-		outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+		outline: 3px solid var(--focus);
 		outline-offset: 2px;
 	}
 
 	.bubble.mine .bubble-text,
 	.bubble.mine .bubble-translation.first {
-		color: var(--on-accent);
+		color: var(--ink);
 	}
 	.bubble.mine .bubble-translation,
 	.bubble.mine .bubble-time,
 	.bubble.mine .i18n-toggle {
-		color: color-mix(in srgb, var(--on-accent) 75%, transparent);
+		color: var(--ink-soft);
 	}
 	.bubble.mine .bubble-translation.first {
-		border-color: color-mix(in srgb, var(--on-accent) 18%, transparent);
+		border-color: var(--leaf-line);
 	}
 
 	@keyframes msg-in-left {
-		from { opacity: 0; transform: translateX(-14px) translateY(8px) scale(0.97); }
+		from { opacity: 0; transform: translateX(-10px) translateY(6px) scale(0.98); }
 		to   { opacity: 1; transform: none; }
 	}
 	@keyframes msg-in-right {
-		from { opacity: 0; transform: translateX(14px) translateY(8px) scale(0.97); }
+		from { opacity: 0; transform: translateX(10px) translateY(6px) scale(0.98); }
 		to   { opacity: 1; transform: none; }
 	}
 
@@ -256,14 +254,15 @@
 		right: -0.45rem;
 		font-size: 0.7rem;
 		line-height: 1;
-		background: var(--card);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-full);
-		width: 1.25rem;
-		height: 1.25rem;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		width: 1.5rem;
+		height: 1.5rem;
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		color: var(--leaf-deep);
 	}
 
 	.magic-loader {
@@ -271,22 +270,27 @@
 		align-items: center;
 		gap: 6px;
 		font-size: var(--fs-xs);
-		color: var(--accent-text);
-		font-weight: 600;
+		color: var(--leaf-deep);
+		font-weight: 700;
 		margin-bottom: 4px;
 	}
-	.magic-sparkle {
-		animation: rotate-sparkle 1s infinite linear;
+	.magic-spinner,
+	.img-spinner {
+		display: inline-block;
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		border: 2px solid var(--leaf-line);
+		border-top-color: var(--leaf);
+		animation: spin 0.8s linear infinite;
+		flex-shrink: 0;
 	}
-	@keyframes rotate-sparkle {
-		from { transform: rotate(0deg); }
-		to { transform: rotate(360deg); }
-	}
+	@keyframes spin { to { transform: rotate(360deg); } }
 
 	.bubble-text {
-		font-size: var(--fs-md);
-		font-weight: 500;
-		color: var(--text);
+		font-size: 16px;
+		font-weight: 400;
+		color: var(--ink);
 		line-height: 1.55;
 		white-space: pre-wrap;
 		word-break: break-word;
@@ -298,68 +302,71 @@
 		gap: 4px;
 	}
 	.bubble-translation.first {
-		font-size: var(--fs-md);
-		font-weight: 500;
-		color: var(--text);
+		font-size: 16px;
+		font-weight: 400;
+		color: var(--ink);
 		line-height: 1.55;
 		display: flex;
 		align-items: baseline;
 		gap: var(--space-1);
 	}
 	.bubble-translation {
-		font-size: var(--fs-base);
-		color: var(--muted-text);
+		font-size: 14.5px;
+		color: var(--ink-soft);
 		line-height: 1.5;
 		display: flex;
 		align-items: baseline;
 		gap: var(--space-1);
 	}
-	/* Khmer traité comme langue première, pas une langue secondaire échappée en petit/italique
-	   (voir CLAUDE.md § Bilinguisme) — même si la règle globale de app.css couvre déjà [lang=km],
-	   on la répète ici en scoped pour ne pas dépendre de l'ordre de cascade entre app.css et ce
-	   composant. */
 	.bubble-translation[lang="km"] {
+		font-size: 16.5px;
 		line-height: var(--lh-kh);
 	}
-	.transl-tag {
-		flex-shrink: 0;
-	}
+	.transl-tag { flex-shrink: 0; }
 
 	.i18n-toggle {
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
 		align-self: flex-start;
-		font-size: var(--fs-xs);
-		font-weight: 600;
-		color: var(--muted-text);
+		min-height: 44px;
+		margin: 0 0 -8px -7px;
+		padding: 0 9px;
+		font-size: 13.5px;
+		font-weight: 700;
+		color: var(--leaf-deep);
+		border-radius: 999px;
+		transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 	}
+	.i18n-toggle:hover { background: var(--bg-2); }
+	.i18n-toggle:active { transform: scale(0.96); }
 	.i18n-toggle :global(.chev) {
-		transition: transform 0.2s ease;
+		transition: transform 0.18s ease;
 	}
 
 	.i18n-more {
 		padding-top: var(--space-2);
-		border-top: 1px solid color-mix(in srgb, var(--accent) 12%, transparent);
+		border-top: 1px dashed var(--leaf-line);
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
 	}
 	.bubble.mine .i18n-more {
-		border-top-color: color-mix(in srgb, var(--on-accent) 18%, transparent);
+		border-top-color: var(--leaf-line);
 	}
 
 	.bubble-time {
-		font-size: var(--fs-xs);
-		color: var(--muted);
+		font-size: 12.5px;
+		color: var(--ink-soft);
 		align-self: flex-end;
+		margin-top: 2px;
 	}
 
 	.bubble-img {
 		display: block;
 		width: 100%;
 		max-width: 100%;
-		border-radius: var(--radius-sm);
+		border-radius: 12px;
 		aspect-ratio: 16/10;
 		object-fit: cover;
 		margin-top: var(--space-2);
@@ -367,11 +374,26 @@
 	.bubble-img-loading {
 		width: 200px;
 		height: 140px;
-		background: color-mix(in srgb, var(--muted) 10%, transparent);
-		border-radius: var(--radius-sm);
+		background: var(--bg-2);
+		border-radius: 12px;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		color: var(--muted);
+		color: var(--ink-soft);
+	}
+
+	@media (min-width: 900px) {
+		.bubble-anchor { max-width: 74%; }
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.bubble,
+		.i18n-toggle,
+		.magic-spinner,
+		.img-spinner {
+			animation: none;
+			transition-duration: 0.01ms;
+		}
+		.i18n-toggle:active { transform: none; }
 	}
 </style>

@@ -14,8 +14,8 @@
 	import { createSWR } from '$lib/swr.svelte';
 	import FlashcardGame from '$lib/FlashcardGame.svelte';
 	import Flag from '$lib/Flag.svelte';
-	import { Bell, BellOff, Layers, X, ChevronLeft, ChevronRight } from 'lucide-svelte';
-	import { getLevel, getAvatar, xpProgressPct } from '$lib/flashcard-levels';
+	import { Layers, X, ChevronLeft, ChevronRight, WifiOff, BookOpen, MessageCircle } from 'lucide-svelte';
+	import { getLevel, xpProgressPct } from '$lib/flashcard-levels';
 	import { groupMessages } from '$lib/chat/group';
 	import ChatBubble from './components/ChatBubble.svelte';
 	import ChatInput from './components/ChatInput.svelte';
@@ -69,8 +69,6 @@
 	let selectedMsg = $state<string | null>(null);
 	let viewOffset = $state(0);       // 0 = aujourd'hui, -1 = hier, etc.
 	let isOnline = $state(true);
-	let notifPerm = $state<NotificationPermission>('default');
-	let supportsNotif = $state(false);
 	type ReactionsMap = Record<string, Record<string, string[]>>;
 	let reactions = $state<ReactionsMap>({});
 	const REACTION_EMOJIS = ['❤️', '😂', '😮', '😢', '👍', '🔥'];
@@ -96,7 +94,6 @@
 	// Détermine la langue de l'utilisateur connecté : Chet → fr, tout autre → kh par défaut
 	const userLang = $derived<'fr' | 'kh'>(isChet(firstName) ? 'fr' : 'kh');
 	const chatLevel  = $derived(getLevel(chatXp));
-	const chatAvatar = $derived(getAvatar(chatXp, userLang));
 	const chatLvlPct = $derived(xpProgressPct(chatXp));
 
 	// ── Date de navigation ────────────────────────────────────────────────
@@ -167,55 +164,10 @@
 		};
 	});
 
-	function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
-		const padding = '='.repeat((4 - (base64.length % 4)) % 4);
-		const b64 = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
-		const raw = atob(b64);
-		const bytes = new Uint8Array(raw.length);
-		for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-		return bytes;
-	}
-
-	async function subscribeNotifications() {
-		if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
-		const perm = await Notification.requestPermission();
-		notifPerm = perm;
-		if (perm !== 'granted') return;
-		try {
-			const reg = await navigator.serviceWorker.ready;
-			const { publicKey } = await fetch('/api/push/vapid-public-key').then(r => r.json());
-			let sub = await reg.pushManager.getSubscription();
-			if (!sub) {
-				sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
-			}
-			await fetch('/api/push/subscribe', {
-				method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-				body: JSON.stringify({ ...sub.toJSON(), author: firstName }),
-			});
-		} catch (e) { console.error('push subscribe error', e); }
-	}
-
-	async function unsubscribeNotifications() {
-		try {
-			const reg = await navigator.serviceWorker.ready;
-			const sub = await reg.pushManager.getSubscription();
-			if (sub) {
-				await fetch('/api/push/unsubscribe', {
-					method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-					body: JSON.stringify({ endpoint: sub.endpoint }),
-				});
-				await sub.unsubscribe();
-			}
-		} catch {}
-		notifPerm = 'default';
-	}
-
 	onMount(() => {
 		isOnline = navigator.onLine;
 		window.addEventListener('online', () => { isOnline = true; });
 		window.addEventListener('offline', () => { isOnline = false; });
-		supportsNotif = 'Notification' in window && 'serviceWorker' in navigator;
-		if (supportsNotif) notifPerm = Notification.permission;
 		const resetUnread = () => { unreadCount.set(0); };
 		const onHide = () => { if (document.hidden) speechPlayer?.cancel(); };
 		document.addEventListener('visibilitychange', resetUnread);
@@ -636,7 +588,7 @@
 		no:          '✗ ទេ',
 		empty:       'មិនទាន់មានសារនៅថ្ងៃនោះទេ',
 		emptySub:    'ចាប់ផ្តើមមុននៅថ្ងៃនេះ ♡',
-		authMsg:     'ចូលគណនីដើម្បីប្រើ Chat 💬',
+		authMsg:     'ចូលគណនីដើម្បីប្រើ Chat',
 		authBtn:     'ចូលជាមួយ Google',
 		lessonsTitle: 'មេរៀនរបស់ខ្ញុំ',
 		lessonsEmpty: 'មិនទាន់មានការកែប្រែ',
@@ -647,7 +599,7 @@
 		no:          '✗ Non',
 		empty:       'Pas encore de messages ce jour-là',
 		emptySub:    'Commence la conversation ♡',
-		authMsg:     'Connecte-toi pour accéder au chat 💬',
+		authMsg:     'Connecte-toi pour accéder au chat',
 		authBtn:     'Se connecter avec Google',
 		lessonsTitle: 'Mes leçons',
 		lessonsEmpty: 'Aucune leçon pour l\'instant',
@@ -677,12 +629,12 @@
 
 	{#if !$authReady}
 		<div class="auth-gate auth-loading">
-			<span class="auth-lotus">🪷</span>
+			<span class="auth-lotus" aria-hidden="true"><MessageCircle size={44} strokeWidth={1.7} /></span>
 			<div class="auth-spinner"></div>
 		</div>
 	{:else if !$user}
 		<div class="auth-gate">
-			<span class="auth-lotus">🪷</span>
+			<span class="auth-lotus" aria-hidden="true"><MessageCircle size={44} strokeWidth={1.7} /></span>
 			{#if isKhmerNewYear()}
 				<p class="auth-festival">សួស្តីឆ្នាំថ្មី ✨</p>
 			{/if}
@@ -692,42 +644,31 @@
 	{:else}
 		<!-- ── Bannière offline ── -->
 		{#if !isOnline}
-			<div class="offline-banner">📡 {userLang === 'kh' ? 'គ្មានការតភ្ជាប់' : 'Hors ligne'}</div>
+			<div class="offline-banner"><WifiOff size={16} strokeWidth={2} aria-hidden="true" /> {userLang === 'kh' ? 'គ្មានការតភ្ជាប់' : 'Hors ligne'}</div>
 		{/if}
 
 		<!-- ── Header ── -->
 		<header class="chat-header glass">
 			<div class="header-left">
-				<button class="avatar-btn" onclick={() => auth.signOut()} title="Déconnexion">
+				<button class="avatar-btn" onclick={() => auth.signOut()} title="Déconnexion" aria-label="Se déconnecter">
 					{#if $user?.picture}
 						<img src={$user.picture} alt={$user.name} class="header-avatar" />
 					{:else}
-						<span class="avatar-placeholder">👤</span>
+						<span class="avatar-placeholder" aria-hidden="true">{(firstName || 'C').slice(0, 1).toUpperCase()}</span>
 					{/if}
 				</button>
-				{#if supportsNotif}
-					<button
-						class="bell-btn"
-						class:bell-on={notifPerm === 'granted'}
-						onclick={notifPerm === 'granted' ? unsubscribeNotifications : subscribeNotifications}
-						title={notifPerm === 'granted' ? 'Désactiver les notifications' : 'Activer les notifications'}
-					>
-						{#if notifPerm === 'granted'}<Bell size={18} />{:else}<BellOff size={18} />{/if}
-					</button>
-				{/if}
 			</div>
 			<div class="date-center">
-				<button class="date-btn" onclick={prevDay} aria-label="Jour précédent"><ChevronLeft size={18} /></button>
+				<button class="date-btn" onclick={prevDay} aria-label="Jour précédent"><ChevronLeft size={20} /></button>
 				<span class="date-label">{dayLabelStr}</span>
-				<button class="date-btn" onclick={nextDay} disabled={isToday} aria-label="Jour suivant"><ChevronRight size={18} /></button>
+				<button class="date-btn" onclick={nextDay} disabled={isToday} aria-label="Jour suivant"><ChevronRight size={20} /></button>
 			</div>
 			<button class="fc-badge-btn" onclick={() => showFlashcards = true} aria-label="Flashcards" title="Flashcards · Nv.{chatLevel.level}">
-				<div class="fc-badge-icon-wrap">
-					<span class="fc-badge-icon"><Layers size={16} /></span>
+				<span class="fc-badge-icon-wrap">
+					<span class="fc-badge-icon"><Layers size={19} strokeWidth={1.9} /></span>
 					<span class="fc-badge-lvl">{chatLevel.level}</span>
-				</div>
-				<span class="fc-badge-avatar">{chatAvatar}</span>
-				<div class="fc-badge-bar" style="--pct:{chatLvlPct}%"></div>
+				</span>
+				<span class="fc-badge-bar" style="--pct:{chatLvlPct}%"></span>
 			</button>
 		</header>
 
@@ -739,7 +680,7 @@
 				</div>
 			{:else if messages.length === 0}
 				<div class="empty">
-					<span class="empty-icon">💬</span>
+					<span class="empty-icon" aria-hidden="true"><MessageCircle size={40} strokeWidth={1.7} /></span>
 					<p>{ui.empty}</p>
 					<p class="empty-sub">{ui.emptySub}</p>
 				</div>
@@ -809,7 +750,7 @@
 			<div class="lessons-overlay" onclick={() => showLessons = false} role="button" tabindex="-1" aria-label="Fermer">
 				<div class="lessons-panel" onclick={(e) => e.stopPropagation()} role="dialog">
 					<div class="lessons-header">
-						<span class="lessons-title">📖 {ui.lessonsTitle}</span>
+						<span class="lessons-title"><BookOpen size={18} strokeWidth={1.9} aria-hidden="true" /> {ui.lessonsTitle}</span>
 						<button class="lessons-close" onclick={() => showLessons = false} aria-label="Fermer"><X size={18} /></button>
 					</div>
 					<div class="lessons-body">
@@ -826,7 +767,7 @@
 										<span class="lesson-date">{new Date(l.ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span>
 									</div>
 									<p class="lesson-original"><s>{l.original}</s> → {l.corrected}</p>
-									<p class="lesson-text">📖 {l.lesson}</p>
+									<p class="lesson-text"><BookOpen size={15} strokeWidth={1.9} aria-hidden="true" /> {l.lesson}</p>
 								</div>
 							{/each}
 						{/if}
@@ -873,39 +814,40 @@
 		flex-direction: column;
 		height: 100%;
 		overflow: hidden;
-		background:
-			radial-gradient(ellipse 80% 30% at 50% 0%, color-mix(in srgb, var(--accent) 8%, transparent) 0%, transparent 70%);
+		background: transparent;
 		position: relative;
 	}
 
 	/* ── Offline banner ── */
 	.offline-banner {
-		background: color-mix(in srgb, #e65100 15%, var(--card));
-		border-bottom: 1px solid color-mix(in srgb, #e65100 40%, transparent);
-		color: #e65100;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		background: var(--terra-wash);
+		border-bottom: 1px solid var(--terra-line);
+		color: var(--terra-deep);
 		font-size: var(--fs-sm);
-		font-weight: 600;
+		font-weight: 700;
 		text-align: center;
-		padding: var(--space-1) var(--space-4);
+		padding: var(--space-2) var(--space-4);
 		flex-shrink: 0;
 	}
 
 	/* ── Chat header ── */
 	.msg-wrap { display: contents; }
 
-	/* Groupe de messages consécutifs du même auteur — le gap intra-groupe est plus serré que
-	   l'espacement entre deux groupes distincts (plan de modernisation P7, 22/09/2026). */
 	.msg-group {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
+		gap: 6px;
 	}
 
 	.reaction-row {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px;
-		padding: 0 0.6rem 0.3rem 0.6rem;
+		gap: 6px;
+		padding: 0 0.4rem 0.2rem 0.4rem;
 		justify-content: flex-start;
 	}
 	.reaction-row.mine { justify-content: flex-end; }
@@ -914,67 +856,54 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 2px;
-		padding: 2px 7px;
-		border-radius: 12px;
-		border: 1.5px solid color-mix(in srgb, var(--accent) 30%, transparent);
-		background: color-mix(in srgb, var(--card) 80%, transparent);
-		font-size: 0.82rem;
+		min-height: 32px;
+		padding: 2px 9px;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: var(--surface);
+		font-size: 0.9rem;
 		cursor: pointer;
-		transition: transform 0.12s, border-color 0.15s;
+		transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
 	}
-	.reaction-pill:hover { transform: scale(1.12); }
-	.reaction-pill.reacted { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
-
-	@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+	.reaction-pill:hover { border-color: var(--leaf); background: var(--bg-2); }
+	.reaction-pill.reacted { border-color: var(--leaf); background: var(--leaf-wash); }
 
 	.chat-header {
-		display: flex;
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
 		align-items: center;
-		justify-content: space-between;
-		/* env(safe-area-inset-top) manquait ici (présent sur Apprendre) — probable contenu masqué
-		   sous l'encoche en PWA standalone iPhone, plan de modernisation P4, 22/09/2026. */
-		padding: max(env(safe-area-inset-top), 0.45rem) var(--space-4) 0.45rem;
+		gap: 8px;
+		padding: max(env(safe-area-inset-top), 10px) max(14px, calc((100% - 720px) / 2)) 10px;
 		flex-shrink: 0;
 		position: relative;
 		z-index: 2;
 	}
 
 	.header-left {
+		grid-column: 1;
 		display: flex;
 		align-items: center;
 		gap: 0.4rem;
+		justify-self: start;
 		flex-shrink: 0;
 	}
 
 	.avatar-btn {
-		width: 2.1rem;
-		height: 2.1rem;
-		border-radius: var(--radius-full);
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
 		overflow: hidden;
 		padding: 0;
-		border: 2px solid color-mix(in srgb, var(--accent) 40%, transparent);
-		transition: transform 0.15s, border-color 0.2s;
+		display: grid;
+		place-items: center;
+		background: var(--leaf-wash);
+		color: var(--leaf-deep);
+		border: 1.5px solid var(--leaf-line);
+		transition: transform 0.14s cubic-bezier(0.34, 1.4, 0.64, 1), border-color 0.18s ease, background-color 0.18s ease;
 		flex-shrink: 0;
 	}
-
-	.bell-btn {
-		font-size: 1rem;
-		line-height: 1;
-		padding: 0.2rem;
-		border-radius: var(--radius-full);
-		border: none;
-		background: transparent;
-		cursor: pointer;
-		opacity: 0.55;
-		transition: opacity 0.2s, transform 0.15s;
-	}
-	.bell-btn:hover { opacity: 1; transform: scale(1.15); }
-	.bell-btn.bell-on { opacity: 1; }
-
-	.avatar-btn:hover {
-		border-color: var(--accent);
-		transform: scale(1.07);
-	}
+	.avatar-btn:hover { border-color: var(--leaf); background: var(--bg-2); }
+	.avatar-btn:active { transform: scale(0.94); }
 
 	.header-avatar {
 		width: 100%;
@@ -984,51 +913,46 @@
 	}
 
 	.avatar-placeholder {
-		font-size: 1rem;
-		line-height: 2.1rem;
+		font-family: var(--font-display);
+		font-size: 18px;
+		font-weight: 700;
+		line-height: 1;
 	}
 
-	/* Date-nav sans cadre — plus de 3 boîtes emboîtées (header + date-center + date-btn), un seul
-	   header .glass suffit (plan de modernisation P4, 22/09/2026). */
 	.date-center {
 		position: absolute;
 		left: 50%;
 		transform: translateX(-50%);
 		display: flex;
 		align-items: center;
-		gap: 0.25rem;
+		gap: 2px;
 	}
 
 	.date-label {
 		font-family: var(--font-display);
-		font-size: var(--fs-sm);
-		color: var(--accent-text);
-		font-weight: 600;
-		min-width: 8rem;
+		font-size: 19px;
+		color: var(--ink);
+		font-weight: 700;
+		min-width: 112px;
 		text-align: center;
 		text-transform: capitalize;
-		letter-spacing: 0.3px;
+		letter-spacing: -0.01em;
+		line-height: 1.2;
 	}
 
 	.date-btn {
-		width: 1.9rem;
-		height: 1.9rem;
-		border-radius: var(--radius-sm);
-		color: var(--muted-glyph);
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		color: var(--ink-soft);
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		transition: opacity 0.15s, transform 0.12s, color 0.15s;
+		transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 	}
-	.date-btn:not(:disabled):hover { color: var(--accent-text); }
-
-	.date-btn:not(:disabled):active {
-		transform: scale(0.9);
-	}
-
-	.date-btn:disabled {
-		opacity: 0.25;
-	}
+	.date-btn:not(:disabled):hover { background: var(--bg-2); color: var(--leaf-deep); }
+	.date-btn:not(:disabled):active { transform: scale(0.92); background: var(--leaf-wash); }
+	.date-btn:disabled { color: #9aaea0; cursor: default; }
 
 	/* ── Auth gate ── */
 	.auth-gate {
@@ -1044,29 +968,51 @@
 	}
 
 	.auth-lotus {
-		font-size: 4rem;
-		filter: drop-shadow(0 0 20px color-mix(in srgb, var(--accent) 30%, transparent));
+		display: grid;
+		place-items: center;
+		width: 84px;
+		height: 84px;
+		border-radius: 50%;
+		background: var(--leaf-wash);
+		color: var(--leaf-deep);
 	}
 
 	.auth-festival {
 		font-size: var(--fs-xl);
-		color: var(--accent);
+		color: var(--terra-deep);
 		font-weight: 600;
-		letter-spacing: 0.5px;
+		letter-spacing: 0.2px;
 	}
 
 	.auth-msg {
 		font-size: var(--fs-lg);
-		color: var(--muted);
+		color: var(--ink-soft);
 		text-align: center;
 	}
+
+	.auth-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		padding: 0 18px;
+		border-radius: 999px;
+		background: var(--leaf);
+		color: #fff;
+		font-family: var(--font-display);
+		font-size: 15px;
+		font-weight: 700;
+		transition: background-color 0.16s ease, transform 0.12s ease;
+	}
+	.auth-btn:hover { background: var(--leaf-deep); }
+	.auth-btn:active { transform: scale(0.95); }
 
 	.auth-spinner {
 		width: 2rem;
 		height: 2rem;
 		border-radius: 50%;
-		border: 2px solid color-mix(in srgb, var(--accent) 20%, transparent);
-		border-top-color: var(--accent);
+		border: 3px solid var(--leaf-wash);
+		border-top-color: var(--leaf);
 		animation: spin 0.8s linear infinite;
 	}
 	@keyframes spin { to { transform: rotate(360deg); } }
@@ -1076,10 +1022,10 @@
 		flex: 1;
 		overflow-y: auto;
 		-webkit-overflow-scrolling: touch;
-		padding: var(--space-4) var(--space-4) var(--space-2);
+		padding: 16px max(14px, calc((100% - 720px) / 2)) 8px;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		gap: 16px;
 		position: relative;
 		z-index: 1;
 		overflow-anchor: auto;
@@ -1088,16 +1034,13 @@
 	.message-list::-webkit-scrollbar { width: 4px; }
 	.message-list::-webkit-scrollbar-track { background: transparent; }
 	.message-list::-webkit-scrollbar-thumb {
-		background: color-mix(in srgb, var(--accent) 30%, transparent);
+		background: color-mix(in srgb, var(--leaf) 30%, transparent);
 		border-radius: 2px;
 	}
 	.message-list::-webkit-scrollbar-thumb:hover {
-		background: color-mix(in srgb, var(--accent) 50%, transparent);
+		background: color-mix(in srgb, var(--leaf) 50%, transparent);
 	}
 
-	/* Fond translucide : `.page` laisse le ciel (Sky.svelte) transparaître
-	   derrière, sa luminosité varie avec l'heure — un texte sans cadre propre
-	   deviendrait illisible selon le moment de la journée. */
 	.empty {
 		flex: 1;
 		display: flex;
@@ -1105,28 +1048,38 @@
 		align-items: center;
 		justify-content: center;
 		gap: var(--space-2);
-		color: var(--muted);
+		color: var(--ink-soft);
 		padding: var(--space-6) var(--space-4);
-		margin: auto var(--space-4);
-		background: color-mix(in srgb, var(--surface) 85%, transparent);
-		border-radius: var(--radius-xl);
+		margin: auto var(--space-2);
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 28px;
+		box-shadow: var(--shadow-sm);
 	}
 
-	.empty-icon { font-size: 3rem; }
+	.empty-icon {
+		display: grid;
+		place-items: center;
+		width: 72px;
+		height: 72px;
+		border-radius: 50%;
+		background: var(--leaf-wash);
+		color: var(--leaf-deep);
+	}
 
 	.loading-spinner {
 		display: block;
 		width: 2rem;
 		height: 2rem;
-		border: 3px solid color-mix(in srgb, var(--accent) 20%, transparent);
-		border-top-color: var(--accent);
-		border-radius: var(--radius-full);
+		border: 3px solid var(--leaf-wash);
+		border-top-color: var(--leaf);
+		border-radius: 50%;
 		animation: spin-slow 0.8s linear infinite;
 	}
 
 	.empty-sub {
 		font-size: var(--fs-sm);
-		opacity: 0.6;
+		color: var(--ink-soft);
 	}
 
 	.image-input-hidden { display: none; }
@@ -1138,53 +1091,51 @@
 
 	/* ── Bouton flashcard niveau ── */
 	.fc-badge-btn {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 1px;
-		padding: 0.22rem 0.5rem 0.18rem;
-		border-radius: var(--radius-full);
-		background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 35%, transparent), color-mix(in srgb, var(--accent) 22%, transparent));
-		border: 1px solid color-mix(in srgb, var(--gold-deep) 35%, transparent);
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), var(--shadow-gold);
-		transition: transform 0.12s;
+		grid-column: 3;
+		justify-self: end;
+		width: 44px;
+		height: 44px;
+		min-width: 44px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: var(--sun-wash);
+		border: 1px solid #f0d99c;
+		color: var(--sun-ink);
 		position: relative;
-		overflow: visible;
+		transition: background-color 0.16s ease, transform 0.12s cubic-bezier(0.34, 1.4, 0.64, 1);
 	}
+	.fc-badge-btn:hover { background: var(--sun); }
 	.fc-badge-btn:active { transform: scale(0.92); }
 
 	.fc-badge-icon-wrap {
 		position: relative;
-		perspective: 400px;
+		display: grid;
+		place-items: center;
 	}
-	.fc-badge-icon {
-		display: flex;
-	}
+	.fc-badge-icon { display: flex; }
 	.fc-badge-lvl {
 		position: absolute;
-		top: -5px;
-		right: -7px;
-		background: var(--accent-deep, var(--accent-warm));
+		top: -9px;
+		right: -11px;
+		background: var(--terra);
 		color: #fff;
-		font-size: 0.5rem;
-		font-weight: 800;
+		font-size: 10px;
+		font-weight: 700;
 		line-height: 1;
-		padding: 1px 3px;
+		padding: 2px 4px;
 		border-radius: 999px;
-		min-width: 13px;
+		min-width: 16px;
 		text-align: center;
-		box-shadow: 0 0 4px color-mix(in srgb, var(--accent-deep) 60%, transparent);
-	}
-	.fc-badge-avatar {
-		font-size: 0.72rem;
-		line-height: 1;
 	}
 	.fc-badge-bar {
-		width: 100%;
+		position: absolute;
+		left: 9px;
+		right: 9px;
+		bottom: 5px;
 		height: 2px;
 		border-radius: 999px;
-		background: color-mix(in srgb, var(--accent) 20%, transparent);
-		position: relative;
+		background: color-mix(in srgb, var(--sun-ink) 18%, transparent);
 		overflow: hidden;
 	}
 	.fc-badge-bar::after {
@@ -1194,15 +1145,15 @@
 		left: 0;
 		width: var(--pct, 0%);
 		border-radius: 999px;
-		background: linear-gradient(90deg, var(--gold-deep), var(--gold));
-		transition: width 0.6s ease;
+		background: var(--terra);
+		transition: width 0.4s ease;
 	}
 
 	/* ── Panel leçons ── */
 	.lessons-overlay {
 		position: fixed;
 		inset: 0;
-		background: color-mix(in srgb, #000 50%, transparent);
+		background: color-mix(in srgb, var(--ink) 35%, transparent);
 		z-index: 50;
 		display: flex;
 		align-items: flex-end;
@@ -1219,12 +1170,17 @@
 		width: 100%;
 		max-width: 640px;
 		max-height: 80vh;
-		background: var(--card);
-		border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 28px 28px 0 0;
 		display: flex;
 		flex-direction: column;
 		animation: slide-up 0.2s ease;
 		overflow: hidden;
+	}
+	@keyframes slide-up {
+		from { transform: translateY(18px); opacity: 0.6; }
+		to { transform: none; opacity: 1; }
 	}
 
 	.lessons-header {
@@ -1232,27 +1188,33 @@
 		align-items: center;
 		justify-content: space-between;
 		padding: var(--space-4) var(--space-5);
-		border-bottom: 1px solid var(--border);
+		border-bottom: 1px solid var(--line);
 		flex-shrink: 0;
 	}
 
 	.lessons-title {
-		font-size: var(--fs-base);
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-family: var(--font-display);
+		font-size: 16px;
 		font-weight: 700;
-		color: var(--text);
+		color: var(--ink);
 	}
 
 	.lessons-close {
-		width: 2rem;
-		height: 2rem;
-		border-radius: var(--radius-full);
-		background: color-mix(in srgb, var(--muted) 12%, transparent);
-		color: var(--muted);
-		font-size: var(--fs-sm);
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		background: var(--bg-2);
+		color: var(--ink-soft);
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 	}
+	.lessons-close:hover { background: var(--leaf-wash); color: var(--leaf-deep); }
+	.lessons-close:active { transform: scale(0.92); }
 
 	.lessons-body {
 		overflow-y: auto;
@@ -1271,15 +1233,15 @@
 
 	.lessons-empty {
 		text-align: center;
-		color: var(--muted);
+		color: var(--ink-soft);
 		font-size: var(--fs-sm);
 		padding: var(--space-6) 0;
 	}
 
 	.lesson-card {
 		background: var(--bg);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-xl);
+		border: 1px solid var(--line);
+		border-radius: 20px;
 		padding: var(--space-3) var(--space-4);
 		display: flex;
 		flex-direction: column;
@@ -1294,32 +1256,61 @@
 
 	.lesson-author {
 		font-size: var(--fs-xs);
-		font-weight: 600;
-		color: var(--accent);
+		font-weight: 700;
+		color: var(--leaf-deep);
 	}
 
-	.lesson-flag {
-		font-size: var(--fs-xs);
-	}
+	.lesson-flag { font-size: var(--fs-xs); }
 
 	.lesson-date {
 		font-size: var(--fs-xs);
-		color: var(--muted);
+		color: var(--ink-soft);
 		margin-left: auto;
 	}
 
 	.lesson-original {
 		font-size: var(--fs-sm);
-		color: var(--text);
+		color: var(--ink);
 	}
 
 	.lesson-text {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
 		font-size: var(--fs-sm);
-		color: var(--muted);
-		background: color-mix(in srgb, var(--accent) 6%, var(--bg));
-		border-left: 2px solid var(--accent);
-		border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-		padding: var(--space-1) var(--space-3);
+		color: var(--ink-soft);
+		background: var(--leaf-wash);
+		border-left: 2px solid var(--leaf);
+		border-radius: 0 12px 12px 0;
+		padding: var(--space-2) var(--space-3);
 		line-height: 1.5;
+	}
+	.lesson-text :global(svg) { flex-shrink: 0; margin-top: 2px; color: var(--leaf-deep); }
+
+	@media (max-width: 420px) {
+		.date-label { min-width: 96px; font-size: 17px; }
+		.chat-header { padding-left: 12px; padding-right: 12px; }
+	}
+
+	@media (min-width: 900px) {
+		.chat-header { padding-top: 12px; padding-bottom: 12px; }
+		.message-list { padding-top: 24px; padding-bottom: 12px; gap: 20px; }
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.avatar-btn,
+		.date-btn,
+		.fc-badge-btn,
+		.lessons-close,
+		.auth-btn {
+			transition-duration: 0.01ms;
+		}
+		.avatar-btn:active,
+		.date-btn:not(:disabled):active,
+		.fc-badge-btn:active,
+		.lessons-close:active,
+		.auth-btn:active {
+			transform: none;
+		}
 	}
 </style>

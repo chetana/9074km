@@ -40,37 +40,36 @@
 
 <style>
 	.suggestion {
-		margin: 0 var(--space-4) var(--space-2);
-		background: linear-gradient(155deg, var(--lavender), var(--surface) 70%);
-		border: 1px solid color-mix(in srgb, var(--lavender-deep) 45%, transparent);
-		border-radius: var(--radius-xl);
+		margin: 0 max(14px, calc((100% - 720px) / 2)) var(--space-2);
+		background: linear-gradient(155deg, var(--sun-wash), var(--surface) 70%);
+		border: 1px solid #f0d99c;
+		border-radius: 24px;
 		padding: var(--space-3) var(--space-4);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
 		position: relative;
 		z-index: 1;
-		box-shadow: var(--shadow-lavender);
-		animation: suggest-in 0.25s ease;
+		box-shadow: var(--shadow-md);
+		animation: suggest-in 0.22s ease;
 	}
 	@keyframes suggest-in {
-		from { opacity: 0; transform: translateY(10px) scale(0.97); }
+		from { opacity: 0; transform: translateY(8px) scale(0.98); }
 		to   { opacity: 1; transform: none; }
 	}
-	.suggestion-loading { color: var(--muted); font-size: var(--fs-sm); }
-	.suggestion-dots { font-size: var(--fs-sm); color: var(--muted); }
+	.suggestion-loading { color: var(--ink-soft); font-size: var(--fs-sm); }
+	.suggestion-dots { font-size: var(--fs-sm); color: var(--ink-soft); }
 	.suggestion-question {
 		font-family: var(--font-display);
 		font-size: var(--fs-sm);
-		font-weight: 600;
-		letter-spacing: 0.03em;
-		text-transform: uppercase;
-		color: var(--lavender-text);
+		font-weight: 700;
+		letter-spacing: 0.01em;
+		color: var(--sun-ink);
 	}
-	.suggestion-corrected { font-size: var(--fs-base); color: var(--text); }
+	.suggestion-corrected { font-size: 16px; color: var(--ink); }
 	.suggestion-translation {
-		font-size: var(--fs-base);
-		color: var(--muted-text);
+		font-size: 14.5px;
+		color: var(--ink-soft);
 		line-height: 1.5;
 		display: flex;
 		align-items: baseline;
@@ -80,27 +79,35 @@
 	.transl-tag { flex-shrink: 0; }
 	.suggestion-lesson {
 		font-size: var(--fs-sm);
-		color: var(--text-secondary);
-		background: color-mix(in srgb, var(--lavender-deep) 14%, var(--surface));
-		border-left: 2px solid var(--lavender-deep);
-		border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-		padding: var(--space-1) var(--space-3);
+		color: var(--ink-soft);
+		background: var(--leaf-wash);
+		border-left: 2px solid var(--leaf);
+		border-radius: 0 12px 12px 0;
+		padding: var(--space-2) var(--space-3);
 		margin-top: var(--space-1);
 		line-height: 1.5;
 	}
 	.suggestion-actions { display: flex; gap: var(--space-2); margin-top: var(--space-1); }
 	.suggestion-btn {
+		min-height: 44px;
 		font-size: var(--fs-sm);
 		font-weight: 700;
-		border-radius: var(--radius-full);
-		padding: var(--space-1) var(--space-4);
-		transition: transform 0.1s;
+		border-radius: 999px;
+		padding: 0 var(--space-4);
+		transition: background-color 0.16s ease, transform 0.12s ease;
 	}
 	.suggestion-btn:active { transform: scale(0.95); }
 	.suggestion-btn.accept {
-		background: linear-gradient(135deg, var(--lavender-deep), #9E86DE);
-		color: var(--on-lavender);
-		box-shadow: var(--shadow-lavender);
+		background: var(--leaf);
+		color: #fff;
 	}
-	.suggestion-btn.dismiss { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--text-secondary); }
+	.suggestion-btn.accept:hover { background: var(--leaf-deep); }
+	.suggestion-btn.dismiss { background: var(--bg-2); color: var(--ink-soft); }
+	.suggestion-btn.dismiss:hover { background: var(--leaf-wash); color: var(--leaf-deep); }
+
+	@media (prefers-reduced-motion: reduce) {
+		.suggestion { animation: none; }
+		.suggestion-btn { transition-duration: 0.01ms; }
+		.suggestion-btn:active { transform: none; }
+	}
 </style>

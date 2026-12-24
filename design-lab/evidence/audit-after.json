@@ -1,0 +1,272 @@
+{
+  "generatedAt": "2026-12-24T08:52:18.323Z",
+  "pages": {
+    "chat-mobile": {
+      "route": "/chat",
+      "file": "design-lab/evidence/after-chat-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "hasSky": false,
+      "bodyBg": "radial-gradient(70% 45% at 88% -6%, rgba(255, 224, 138, 0.4), rgba(0, 0, 0, 0) 70%), none",
+      "nav": {
+        "top": 763,
+        "bottom": 836,
+        "height": 73,
+        "radius": "26px",
+        "versionDisplay": "none"
+      }
+    },
+    "chat-desktop": {
+      "route": "/chat",
+      "file": "design-lab/evidence/after-chat-desktop.png",
+      "errors": [],
+      "scrollWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "hasSky": false,
+      "bodyBg": "radial-gradient(70% 45% at 88% -6%, rgba(255, 224, 138, 0.4), rgba(0, 0, 0, 0) 70%), none",
+      "nav": {
+        "top": 0,
+        "bottom": 67,
+        "height": 67,
+        "radius": "0px",
+        "versionDisplay": "block"
+      }
+    },
+    "horloge-mobile": {
+      "route": "/horloge",
+      "file": "design-lab/evidence/after-horloge-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "hasSky": false,
+      "bodyBg": "radial-gradient(70% 45% at 88% -6%, rgba(255, 224, 138, 0.4), rgba(0, 0, 0, 0) 70%), none",
+      "nav": {
+        "top": 763,
+        "bottom": 836,
+        "height": 73,
+        "radius": "26px",
+        "versionDisplay": "none"
+      }
+    },
+    "horloge-desktop": {
+      "route": "/horloge",
+      "file": "design-lab/evidence/after-horloge-desktop.png",
+      "errors": [],
+      "scrollWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "hasSky": false,
+      "bodyBg": "radial-gradient(70% 45% at 88% -6%, rgba(255, 224, 138, 0.4), rgba(0, 0, 0, 0) 70%), none",
+      "nav": {
+        "top": 0,
+        "bottom": 67,
+        "height": 67,
+        "radius": "0px",
+        "versionDisplay": "block"
+      }
+    },
+    "horloge-nuit-mobile": {
+      "route": "/horloge",
+      "file": "design-lab/evidence/after-horloge-nuit-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "hasSky": false,
+      "bodyBg": "radial-gradient(70% 45% at 88% -6%, rgba(255, 224, 138, 0.4), rgba(0, 0, 0, 0) 70%), none",
+      "nav": {
+        "top": 763,
+        "bottom": 836,
+        "height": 73,
+        "radius": "26px",
+        "versionDisplay": "none"
+      }
+    },
+    "scenarios-mobile": {
+      "route": "/scenarios",
+      "file": "design-lab/evidence/after-scenarios-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [
+        {
+          "label": "Scénarios",
+          "w": 103,
+          "h": 36
+        },
+        {
+          "label": "Histoires",
+          "w": 101,
+          "h": 36
+        }
+      ],
+      "contrastFails": [
+        {
+          "text": "Scénarios",
+          "ratio": 1.08,
+          "need": 4.5,
+          "size": 13,
+          "fg": "rgb(255, 255, 255)",
+          "bg": "rgb(244, 248, 239)"
+        }
+      ],
+      "hasSky": false,
+      "bodyBg": "radial-gradient(70% 45% at 88% -6%, rgba(255, 224, 138, 0.4), rgba(0, 0, 0, 0) 70%), none",
+      "nav": {
+        "top": 763,
+        "bottom": 836,
+        "height": 73,
+        "radius": "26px",
+        "versionDisplay": "none"
+      }
+    },
+    "histoires-mobile": {
+      "route": "/histoires",
+      "file": "design-lab/evidence/after-histoires-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflow": [
+        {
+          "tag": "rect",
+          "cls": "[object SVGAnimatedString]",
+          "left": -42,
+          "right": 191
+        },
+        {
+          "tag": "ellipse",
+          "cls": "[object SVGAnimatedString]",
+          "left": -11,
+          "right": 36
+        },
+        {
+          "tag": "rect",
+          "cls": "[object SVGAnimatedString]",
+          "left": -42,
+          "right": 191
+        },
+        {
+          "tag": "rect",
+          "cls": "[object SVGAnimatedString]",
+          "left": -36,
+          "right": 6
+        },
+        {
+          "tag": "polygon",
+          "cls": "[object SVGAnimatedString]",
+          "left": -36,
+          "right": 6
+        }
+      ],
+      "smallTargets": [
+        {
+          "label": "Scénarios",
+          "w": 108,
+          "h": 36
+        },
+        {
+          "label": "Histoires",
+          "w": 97,
+          "h": 36
+        }
+      ],
+      "contrastFails": [
+        {
+          "text": "Histoires",
+          "ratio": 1.08,
+          "need": 4.5,
+          "size": 13,
+          "fg": "rgb(255, 255, 255)",
+          "bg": "rgb(244, 248, 239)"
+        }
+      ],
+      "hasSky": false,
+      "bodyBg": "radial-gradient(70% 45% at 88% -6%, rgba(255, 224, 138, 0.4), rgba(0, 0, 0, 0) 70%), none",
+      "nav": {
+        "top": 763,
+        "bottom": 836,
+        "height": 73,
+        "radius": "26px",
+        "versionDisplay": "none"
+      }
+    },
+    "coffre-mobile": {
+      "route": "/coffre",
+      "file": "design-lab/evidence/after-coffre-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "hasSky": false,
+      "bodyBg": "radial-gradient(70% 45% at 88% -6%, rgba(255, 224, 138, 0.4), rgba(0, 0, 0, 0) 70%), none",
+      "nav": {
+        "top": 763,
+        "bottom": 836,
+        "height": 73,
+        "radius": "26px",
+        "versionDisplay": "none"
+      }
+    },
+    "apprendre-mobile": {
+      "route": "/apprendre",
+      "file": "design-lab/evidence/after-apprendre-mobile.png",
+      "errors": [],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [
+        {
+          "text": "A1",
+          "ratio": 2.23,
+          "need": 4.5,
+          "size": 16,
+          "fg": "rgb(255, 255, 255)",
+          "bg": "rgb(183, 163, 232)"
+        },
+        {
+          "text": "A2",
+          "ratio": 2.05,
+          "need": 4.5,
+          "size": 16,
+          "fg": "rgb(255, 255, 255)",
+          "bg": "rgb(107, 199, 154)"
+        },
+        {
+          "text": "B1",
+          "ratio": 2.4,
+          "need": 4.5,
+          "size": 16,
+          "fg": "rgb(255, 255, 255)",
+          "bg": "rgb(232, 147, 94)"
+        }
+      ],
+      "hasSky": false,
+      "bodyBg": "radial-gradient(70% 45% at 88% -6%, rgba(255, 224, 138, 0.4), rgba(0, 0, 0, 0) 70%), none",
+      "nav": {
+        "top": 763,
+        "bottom": 836,
+        "height": 73,
+        "radius": "26px",
+        "versionDisplay": "none"
+      }
+    }
+  }
+}

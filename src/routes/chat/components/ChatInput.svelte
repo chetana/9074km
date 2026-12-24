@@ -71,7 +71,7 @@
 			aria-label="Envoyer"
 		>
 			{#if sending}
-				<span class="send-sparkle">✦</span>
+				<span class="send-spinner" aria-hidden="true"></span>
 			{:else}
 				<span class="send-arrow"><Send size={18} /></span>
 			{/if}
@@ -80,60 +80,58 @@
 </div>
 
 <style>
-
 	.input-bar {
-		padding: var(--space-2) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
-		/* Même opacité de base que .glass (app.css), mais en dégradé montant depuis transparent :
-		   l'input-bar n'a pas de bord net comme un header, elle se fond dans le fil de discussion
-		   au-dessus. Sky (voile compris) reste visible en transparence dans le dégradé. */
-		background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--bg) 40%, transparent) 30%, color-mix(in srgb, var(--bg) 72%, transparent) 55%);
-		backdrop-filter: blur(14px);
-		-webkit-backdrop-filter: blur(14px);
+		padding: 8px 12px 10px;
+		background: linear-gradient(180deg, transparent, var(--bg) 45%);
 		flex-shrink: 0;
 	}
 
-	/* Pilule unique regroupant emoji/photo/micro/texte/envoi — plus des
-	   éléments séparés flottant sur le fond, esprit "papier à lettres". */
 	.composer-pill {
 		display: flex;
 		align-items: flex-end;
-		gap: var(--space-1);
-		background: var(--raised);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-xl);
-		padding: var(--space-1);
-		box-shadow: var(--shadow-sm);
+		gap: 2px;
+		width: 100%;
+		max-width: 720px;
+		margin: 0 auto;
+		background: var(--surface);
+		border: 1px solid var(--line-strong);
+		border-radius: 28px;
+		padding: 4px 5px;
+		box-shadow: 0 16px 30px -24px rgba(34, 53, 43, 0.55);
+		transition: border-color 0.18s ease, box-shadow 0.18s ease;
+	}
+	.composer-pill:focus-within {
+		border-color: var(--leaf);
+		box-shadow: 0 0 0 4px var(--leaf-wash);
 	}
 
 	.action-btn {
-		width: 2.625rem;
-		height: 2.625rem;
-		border-radius: var(--radius-full);
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
 		background: transparent;
 		border: none;
-		color: var(--text-secondary);
+		color: var(--ink-soft);
 		font-size: 1.15rem;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		flex-shrink: 0;
-		transition: opacity 0.15s, transform 0.15s, color 0.15s, background 0.15s;
+		transition: background-color 0.16s ease, transform 0.14s cubic-bezier(0.34, 1.4, 0.64, 1), color 0.16s ease;
 	}
-	.action-btn:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-	.action-btn:active { transform: scale(0.9); }
-	.action-btn:disabled { opacity: 0.35; }
-	.action-btn.active { color: var(--accent-deep); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+	.action-btn:hover { color: var(--leaf-deep); background: var(--bg-2); }
+	.action-btn:active { transform: scale(0.92); background: var(--leaf-wash); }
+	.action-btn:disabled { opacity: 0.4; cursor: default; }
+	.action-btn.active { color: var(--leaf-deep); background: var(--leaf-wash); }
 
-	/* Palette rose de l'app plutôt que rouge/vert Material — un état actif, l'animation reste
-	   légitime (pas une boucle ambiante, plan de modernisation P4, 22/09/2026). */
 	.action-btn.recording {
-		background: linear-gradient(150deg, var(--accent), var(--accent-deep));
-		color: var(--on-accent);
+		background: var(--terra);
+		color: #fff;
 		animation: pulse-rec 1.2s ease-in-out infinite;
 	}
 	@keyframes pulse-rec {
-		0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-deep) 40%, transparent); }
-		50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent-deep) 0%, transparent); }
+		0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--terra) 40%, transparent); }
+		50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--terra) 0%, transparent); }
 	}
 
 	.wav-bars { display: inline-flex; align-items: center; gap: 2px; height: 20px; }
@@ -148,48 +146,66 @@
 
 	.input {
 		flex: 1;
+		min-width: 0;
 		background: transparent;
 		border: none;
-		padding: var(--space-2) var(--space-1);
-		font-size: 1rem;
-		color: var(--text);
+		padding: 10px 6px;
+		font-size: 16px;
+		color: var(--ink);
 		font-family: inherit;
 		resize: none;
-		min-height: 2.625rem;
+		min-height: 44px;
 		max-height: 8rem;
 		overflow-y: auto;
-		line-height: 1.5;
+		line-height: 1.45;
 	}
-	.input::placeholder { color: var(--muted); }
-	.input:focus {
-		outline: none;
-	}
+	.input::placeholder { color: var(--ink-soft); opacity: 1; }
+	.input:focus { outline: none; }
 
 	.send-btn {
-		width: 2.625rem;
-		height: 2.625rem;
-		border-radius: var(--radius-full);
-		background: linear-gradient(150deg, var(--accent), var(--accent-warm));
-		color: var(--on-accent);
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		background: var(--leaf);
+		color: #fff;
 		font-size: var(--fs-lg);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		flex-shrink: 0;
-		transition: opacity 0.15s, transform 0.15s;
-		box-shadow: var(--shadow-accent);
+		transition: background-color 0.16s ease, transform 0.14s cubic-bezier(0.34, 1.4, 0.64, 1), box-shadow 0.16s ease;
 	}
-	.send-btn:not(:disabled):hover { transform: scale(1.07); }
-	.send-btn:not(:disabled):active { transform: scale(0.89); }
-	.send-btn:disabled { opacity: 0.35; box-shadow: none; }
-	.send-btn.is-sending { opacity: 1; animation: send-pulse 1.2s ease-in-out infinite; }
-
-	@keyframes send-pulse {
-		0%, 100% { box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 30%, transparent); }
-		50% { box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 50%, transparent); }
+	.send-btn:not(:disabled):hover { background: var(--leaf-deep); box-shadow: 0 0 0 4px var(--sun-wash); }
+	.send-btn:not(:disabled):active { transform: scale(0.9); background: var(--leaf-deep); }
+	.send-btn:disabled { background: var(--bg-2); color: #9aaea0; cursor: default; }
+	.send-btn.is-sending { opacity: 1; }
+	.send-spinner {
+		display: inline-block;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		border: 2px solid rgba(255, 255, 255, 0.45);
+		border-top-color: #fff;
+		animation: spin 0.8s linear infinite;
 	}
-	.send-sparkle { display: inline-block; animation: sparkle-spin 0.8s linear infinite; font-size: var(--fs-lg); }
-	@keyframes sparkle-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-	.send-arrow { display: inline-block; transition: transform 0.15s; }
+	@keyframes spin { to { transform: rotate(360deg); } }
+	.send-arrow { display: inline-block; transition: transform 0.15s ease; }
 	.send-btn:not(:disabled):hover .send-arrow { transform: translateX(2px); }
+
+	@media (prefers-reduced-motion: reduce) {
+		.action-btn,
+		.send-btn,
+		.composer-pill {
+			transition-duration: 0.01ms;
+		}
+		.action-btn:active,
+		.send-btn:not(:disabled):active {
+			transform: none;
+		}
+		.action-btn.recording,
+		.wav-bars span,
+		.send-spinner {
+			animation: none;
+		}
+	}
 </style>

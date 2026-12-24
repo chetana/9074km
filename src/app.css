@@ -1,91 +1,111 @@
 @import 'flag-icons/css/flag-icons.min.css';
 
 :root {
-	/* ── Couleurs — Pastel chaleureux 🌸 (redesign 22/09/2026, remplace le thème
-	   sombre "Sakura" jugé austère — voir chet-workspace pour l'historique) ── */
-	--bg:      #FFF8F0;   /* crème chaude — fond page */
-	--surface: #FFFFFF;   /* cartes, bulles claires */
-	--raised:  #FFEDE0;   /* pêche pâle — input, chips */
-	--card:    #FFFFFF;   /* alias → --surface pour compat */
-	--accent:      #FF9EB3;
-	--accent-warm: #FF7A93;
-	--accent-deep: #C43A5A;   /* rose profond — seul un texte blanc dessus atteint 4.5:1+ */
-	--accent-glow: rgba(255, 158, 179, 0.14);
-	--on-accent: #5A2536;   /* gris-brun chaud — jamais de blanc sur le rose */
-	--text:          #4A3438;
-	--text-secondary: #7A6064;
-	--muted:         #856870;
-	--border: rgba(255, 143, 166, 0.30);
-	--border-soft: rgba(255, 143, 166, 0.18);
-	--surface-2: #FFF3EA;   /* galet intermédiaire entre --surface et --raised */
-	/* Alias explicites — évite de reposer par erreur --accent (surface) en couleur de texte,
-	   piège vécu le 22/09/2026 sur l'heure de l'horloge/l'année du coffre (contraste ~2:1). */
-	--accent-text: var(--accent-deep);
-	--muted-text: var(--muted);
-	--muted-glyph: #A98E95;   /* icônes inactives — pas du texte */
+	/* ── Direction « Jardin de lumière » (23/12/2026) ─────────────────────
+	   Palette claire et lumineuse : brume verte, feuille, terre cuite, soleil beurre.
+	   Les anciens noms de tokens sont conservés et remappés pour ne pas casser les
+	   pages hors périmètre (coffre, apprendre, scénarios, histoires, fiançailles). */
+	--bg: #f4f8ef;
+	--bg-2: #e7f1e9;
+	--surface: #ffffff;
+	--surface-2: #f0f6ec;
+	--raised: #e7f1e9;
+	--card: #ffffff;
 
-	/* ── Accents additionnels (badge XP, carte de suggestion IA) ── */
-	--lavender:      #E4DAF8;
-	--lavender-deep: #B7A3E8;
-	--lavender-text: #5B4A8A;   /* libellé "Suggestion" sur carte lavande — 5.6:1 */
-	--on-lavender:   #3D2A5C;
-	--gold:          #FFC978;
-	--gold-deep:     #F2A54A;
-	--gold-text:     #7A4A0E;
-	--shadow-lavender: 0 6px 14px rgba(183, 163, 232, 0.28);
-	--shadow-gold:     0 4px 10px rgba(242, 165, 74, 0.28);
-	--mint:      #D9F2E6;
-	--mint-text: #2F6B52;
-	--peach:      #FFE3D1;
-	--peach-text: #8A4A2B;
+	--leaf: #2e6a4e;
+	--leaf-deep: #23533d;
+	--leaf-wash: #dcefe2;
+	--leaf-line: #b6d8c2;
+	--terra: #a54323;
+	--terra-deep: #8a3519;
+	--terra-wash: #fbe2d6;
+	--terra-line: #efc9ad;
+	--sun: #ffe08a;
+	--sun-wash: #fff3d6;
+	--sun-ink: #6b5a12;
+	--line: #d5e3d6;
+	--line-strong: #6b8074;
+	--focus: #1f5c86;
+
+	/* Anciens tokens remappés sur la palette D2 */
+	--accent: #a54323;
+	--accent-warm: #c46a47;
+	--accent-deep: #2e6a4e;
+	--accent-glow: rgba(46, 106, 78, 0.12);
+	--on-accent: #ffffff;
+	--text: #22352b;
+	--text-secondary: #4a6355;
+	--muted: #4a6355;
+	--border: #c9dccb;
+	--border-soft: #d5e3d6;
+	--accent-text: var(--leaf-deep);
+	--muted-text: var(--muted);
+	--muted-glyph: #5f7568;
+
+	/* Accents additionnels (badge XP, carte de suggestion IA, pages hors périmètre) */
+	--lavender: #e7e3f4;
+	--lavender-deep: #b7a3e8;
+	--lavender-text: #5b4a8a;
+	--on-lavender: #3d2a5c;
+	--gold: #ffe08a;
+	--gold-deep: #f2c96b;
+	--gold-text: #6b5a12;
+	--shadow-lavender: 0 6px 14px rgba(183, 163, 232, 0.2);
+	--shadow-gold: 0 4px 10px rgba(242, 201, 107, 0.28);
+	--mint: #dcefe2;
+	--mint-text: #23533d;
+	--peach: #fbe2d6;
+	--peach-text: #8a3519;
 
 	/* ── Espacements ── */
 	--space-1: 0.25rem;   /* 4px  */
 	--space-2: 0.5rem;    /* 8px  */
 	--space-3: 0.75rem;   /* 12px */
 	--space-4: 1rem;      /* 16px */
+	--space-5: 1.25rem;   /* 20px */
 	--space-6: 1.5rem;    /* 24px */
 	--space-8: 2rem;      /* 32px */
 	--space-12: 3rem;     /* 48px */
 
-	/* ── Typographie ── */
-	--font-display: 'Fredoka', ui-rounded, 'Baloo 2', sans-serif;
-	--fs-xs:   0.6875rem;  /* 11px */
-	--fs-sm:   0.75rem;    /* 12px */
-	--fs-base: 0.8125rem;  /* 13px */
-	--fs-md:   0.875rem;   /* 14px */
-	--fs-lg:   0.9375rem;  /* 15px */
-	--fs-xl:   1.125rem;   /* 18px */
-	--fs-2xl:  1.25rem;    /* 20px */
-	--fs-3xl:  1.375rem;   /* 22px */
+	/* ── Typographie — base 16 px, échelle lisible ── */
+	--font-display: 'Fredoka', ui-rounded, 'Baloo 2', 'Noto Sans Khmer', sans-serif;
+	--font-body: 'Inter', 'Noto Sans Khmer', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+	--fs-xs:   0.75rem;    /* 12px */
+	--fs-sm:   0.875rem;   /* 14px */
+	--fs-base: 1rem;       /* 16px */
+	--fs-md:   1rem;       /* 16px */
+	--fs-lg:   1.0625rem;  /* 17px */
+	--fs-xl:   1.25rem;    /* 20px */
+	--fs-2xl:  1.375rem;   /* 22px */
+	--fs-3xl:  1.5rem;     /* 24px */
 
-	/* ── Rayons ── */
-	--radius-sm:  0.625rem;  /* 10px — réservé aux chips/inputs, pas aux cartes */
-	--radius-md:  1rem;      /* 16px */
-	--radius-xl:  1.5rem;    /* 24px */
+	/* ── Rayons ronds ── */
+	--radius-sm:  0.75rem;   /* 12px */
+	--radius-md:  1.25rem;   /* 20px */
+	--radius-xl:  1.75rem;   /* 28px */
 	--radius-2xl: 2rem;      /* 32px */
-	--radius-pebble: 1.625rem; /* 26px — "galet" pastel des cartes (maquette chat-redesign) */
+	--radius-pebble: 1.75rem; /* 28px */
 	--radius-full: 9999px;
 
 	/* ── Khmer ── */
-	--lh-kh: 1.6; /* diacritiques empilés du khmer : jamais moins, jamais d'italique synthétique */
+	--lh-kh: 1.65; /* diacritiques empilés du khmer : jamais moins, jamais d'italique */
 
-	/* ── Ombres — courtes et douces, esprit "autocollant", jamais de halo dramatique ── */
-	--shadow-sm:     0 2px 6px rgba(74,52,56,0.07);
-	--shadow-md:     0 6px 16px rgba(74,52,56,0.09);
-	--shadow-lg:     0 10px 26px rgba(74,52,56,0.11);
-	--shadow-accent: 0 6px 16px rgba(255,122,147,0.28);
+	/* ── Ombres douces, teintées feuille ── */
+	--shadow-sm:     0 2px 6px rgba(34, 53, 43, 0.05);
+	--shadow-md:     0 10px 24px -18px rgba(46, 106, 78, 0.35);
+	--shadow-lg:     0 18px 34px -26px rgba(46, 106, 78, 0.45);
+	--shadow-accent: 0 6px 16px rgba(46, 106, 78, 0.22);
 
 	/* ── Transitions ── */
-	--transition: 0.22s ease;
+	--transition: 0.18s ease;
 
 	/* ── Tailles boutons ── */
-	--btn-icon: 2rem;      /* 32px — icône nav */
-	--btn-tap:  2.75rem;   /* 44px — tap target min */
+	--btn-icon: 2.75rem;   /* 44px — cible tactile minimale */
+	--btn-tap:  2.75rem;   /* 44px */
 	--btn-fab:  3.5rem;    /* 56px — FAB */
 
 	/* ── Layout ── */
-	--nav-height: 4.5rem;  /* 72px — hauteur bottom nav */
+	--nav-height: 4.5rem;
 }
 
 *,
@@ -100,10 +120,13 @@ html,
 body {
 	height: 100%;
 	overflow: hidden;
-	background: var(--bg);
+	background:
+		radial-gradient(ellipse 70% 45% at 88% -6%, rgba(255, 224, 138, 0.4), transparent 70%),
+		var(--bg);
 	color: var(--text);
-	font-family: 'Inter', 'Noto Sans Khmer', -apple-system, BlinkMacSystemFont, sans-serif;
-	font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+	font-family: var(--font-body);
+	font-size: 16px;
+	line-height: 1.5;
 	-webkit-font-smoothing: antialiased;
 	-webkit-text-size-adjust: 100%;
 }
@@ -127,36 +150,22 @@ textarea {
 	color: inherit;
 }
 
-/* Recette de glassmorphism unique — remplace 4 recettes différentes (header chat, input-bar,
-   header coffre, nav-dock) qui compensaient chacune l'absence du voile de lisibilité de Sky.svelte
-   (porté le 22/09/2026, plan de modernisation P2). Un seul point de vérité pour le contraste
-   contenu/ciel. */
+/* Surface translucide claire (en-têtes, barres) — remplace l'ancien glass sur ciel. */
 .glass {
-	background: color-mix(in srgb, var(--bg) 72%, transparent);
-	backdrop-filter: blur(14px);
-	-webkit-backdrop-filter: blur(14px);
-	border-bottom: 1px solid var(--border-soft);
+	background: color-mix(in srgb, var(--surface) 88%, transparent);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+	border-bottom: 1px solid var(--line);
 }
 
-/* Khmer traité comme langue première partout, pas une langue secondaire échappée en petit/italique
-   — Noto Sans Khmer n'a pas d'italique réelle, l'oblique synthétique abîme les diacritiques
-   empilés. Cette règle globale rattrape les oublis ; les remplacements ciblés (tailles, couleurs,
-   ordre des langues) se font fichier par fichier. */
+/* Khmer traité comme langue première partout, pas une langue secondaire échappée en petit/italique. */
 :lang(km),
 .kh {
 	font-style: normal;
 	line-height: var(--lh-kh);
 }
 
-/* Un seul thème pastel clair, plus de bascule selon prefers-color-scheme ni de
-   thème saisonnier superposé : avant, le système en mode sombre affichait le
-   thème sombre "Sakura" (jugé austère), le mode clair une 3e palette encore
-   différente, et une classe `.khmer-new-year` restée figée à `true` toute
-   l'année écrasait le tout sous une palette "eau" teal — trois surcharges
-   possibles sur les mêmes variables, piège classique de bug silencieux.
-   Un seul thème pastel, toujours actif, aucune surcharge cachée. */
-
-/* ── Skeleton shimmer global ── */
+/* ── Skeleton shimmer global (état de chargement fonctionnel) ── */
 @keyframes shimmer {
 	0%   { background-position: -200% 0; }
 	100% { background-position:  200% 0; }
@@ -166,7 +175,7 @@ textarea {
 	background: linear-gradient(
 		90deg,
 		var(--card) 25%,
-		color-mix(in srgb, var(--accent) 10%, var(--card)) 50%,
+		color-mix(in srgb, var(--leaf) 10%, var(--card)) 50%,
 		var(--card) 75%
 	);
 	background-size: 200% 100%;
@@ -175,23 +184,21 @@ textarea {
 
 /* ── Micro-interactions globales ── */
 
-/* Supprime le flash bleu natif sur mobile */
 button, [role="button"], a {
 	-webkit-tap-highlight-color: transparent;
 	user-select: none;
 }
 
-/* Feedback tactile immédiat sur tous les boutons */
 button:active, [role="button"]:active {
 	transform: scale(0.94);
 	transition: transform 0.08s ease;
 }
 
-/* Focus clavier visible, pas au touch */
+/* Focus clavier visible 3 px, contraste AA (bleu focus sur surfaces claires) */
 :focus-visible {
-	outline: 2px solid var(--accent);
-	outline-offset: 3px;
-	border-radius: 6px;
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+	border-radius: 8px;
 }
 :focus:not(:focus-visible) {
 	outline: none;
@@ -199,26 +206,42 @@ button:active, [role="button"]:active {
 
 /* Scrollbars fines aux couleurs de l'app */
 ::-webkit-scrollbar {
-	width: 3px;
-	height: 3px;
+	width: 4px;
+	height: 4px;
 }
 ::-webkit-scrollbar-track {
 	background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-	background: color-mix(in srgb, var(--accent) 28%, transparent);
+	background: color-mix(in srgb, var(--leaf) 30%, transparent);
 	border-radius: 99px;
 }
 ::-webkit-scrollbar-thumb:hover {
-	background: color-mix(in srgb, var(--accent) 50%, transparent);
+	background: color-mix(in srgb, var(--leaf) 50%, transparent);
 }
 
-/* Sélection de texte dans les couleurs de l'app */
+/* Sélection de texte */
 ::selection {
-	background: color-mix(in srgb, var(--accent) 28%, transparent);
+	background: color-mix(in srgb, var(--leaf) 24%, transparent);
 	color: var(--text);
 }
 ::-moz-selection {
-	background: color-mix(in srgb, var(--accent) 28%, transparent);
+	background: color-mix(in srgb, var(--leaf) 24%, transparent);
 	color: var(--text);
+}
+
+/* ── Reduced motion global : les états restent visibles (couleurs), le mouvement s'arrête ── */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+	button:active,
+	[role="button"]:active {
+		transform: none;
+	}
 }

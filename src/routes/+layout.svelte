@@ -8,22 +8,28 @@
 	import { checkCacheIntegrity } from '$lib/localCache';
 	import { APP_VERSION } from '$lib/version';
 	import { unreadCount } from '$lib/unreadStore';
-	import Sky from '$lib/Sky.svelte';
 	import { Clock, MessageCircle, Vault, BookOpen, Gamepad2 } from 'lucide-svelte';
 
 	let { data, children } = $props();
 
-	// Hauteur réelle du dock (barre + version + zone sûre) publiée en --dock-h : le FAB du coffre se pose au-dessus.
+	// Hauteur réelle du dock mobile publiée en --dock-h (le FAB du coffre se pose au-dessus).
+	// Sur desktop la navigation est une barre haute : --dock-h vaut 0.
 	let dockEl = $state<HTMLElement | null>(null);
 	$effect(() => {
 		if (!dockEl) return;
 		const el = dockEl;
-		const publish = () => document.documentElement.style.setProperty('--dock-h', `${el.offsetHeight}px`);
+		const desktop = window.matchMedia('(min-width: 900px)');
+		const publish = () => {
+			const h = desktop.matches ? 0 : el.offsetHeight;
+			document.documentElement.style.setProperty('--dock-h', `${h}px`);
+		};
 		publish();
 		const ro = new ResizeObserver(publish);
 		ro.observe(el);
+		desktop.addEventListener('change', publish);
 		return () => {
 			ro.disconnect();
+			desktop.removeEventListener('change', publish);
 			document.documentElement.style.removeProperty('--dock-h');
 		};
 	});
@@ -46,12 +52,6 @@
 		clockInterval = setInterval(() => (now = new Date()), 1000);
 
 		// Vérification de version au lancement + toutes les 5 min + au retour au premier plan.
-		// Restauré le 22/09/2026 : la limitation "une seule fois au lancement" datait de l'ère
-		// serverless (un ping périodique empêchait le container de scale-to-zero, ~16-17 min
-		// d'inactivité requis). Depuis la bascule sur chetbox (VM dédiée, coût fixe), ce ping ne
-		// coûte plus rien — un onglet/PWA laissé ouvert reçoit la mise à jour en direct au lieu
-		// d'attendre le prochain lancement (voir la confusion du 22/09 : badge de version qui
-		// semblait "invisible" alors que le client tournait juste sur un bundle jamais rafraîchi).
 		void checkVersion();
 		versionInterval = setInterval(() => { if (!document.hidden) void checkVersion(); }, 5 * 60_000);
 		const onVisible = () => { if (!document.hidden) void checkVersion(); };
@@ -109,12 +109,10 @@
 	}
 
 	const currentPath = $derived($page.url.pathname);
-	const activeIndex = $derived(tabs.findIndex(t => $page.url.pathname.startsWith(t.path)));
 	const isGallery = $derived($page.url.pathname.startsWith('/fiancailles'));
 </script>
 
 <div class="app">
-	<Sky />
 	<main>
 		{#key currentPath}
 			<div
@@ -128,17 +126,19 @@
 	</main>
 
 	{#if !isGallery}
-	<div class="nav-dock glass" bind:this={dockEl}>
-		<nav class="dock-bar">
-			{#each tabs as tab, i}
+	<div class="nav-dock" bind:this={dockEl}>
+		<span class="dock-brand" aria-hidden="true">Chet &amp; Lys</span>
+		<nav class="dock-bar" aria-label="Navigation principale">
+			{#each tabs as tab}
 				{@const active = (tab.match ?? [tab.path]).some(p => $page.url.pathname.startsWith(p))}
 				<button
 					class="dock-tab"
 					class:active
+					aria-current={active ? 'page' : undefined}
 					onclick={() => onTab(tab.path, active)}
 				>
-					<span class="dock-icon" style="position:relative">
-						<tab.Icon size={24} strokeWidth={1.75} />
+					<span class="dock-icon">
+						<tab.Icon size={22} strokeWidth={1.9} />
 						{#if tab.path === '/chat' && !active && $unreadCount > 0}
 							<span class="unread-badge">{$unreadCount > 9 ? '9+' : $unreadCount}</span>
 						{/if}
@@ -173,9 +173,6 @@
 		display: flex;
 		flex-direction: column;
 		position: relative;
-		/* z-index > .nav-dock (1) : à z-index égal l'ordre du DOM fait peindre le dock par-dessus,
-		   y compris par-dessus une sheet plein écran (BottomSheet, FabUpload...) ouverte dans main —
-		   bug remonté par Chetana le 23/09/2026 (dock visible en surimpression sous la fiche leçon). */
 		z-index: 2;
 	}
 
@@ -187,126 +184,176 @@
 		background: transparent;
 	}
 
-	/* ── Game-style dock ── */
+	/* ── Navigation mobile : pilule flottante en bas ── */
 	.nav-dock {
-		flex-shrink: 0;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 0;
-		padding: 0 var(--space-3) calc(env(safe-area-inset-bottom, 0px) + 8px);
-		/* .glass (app.css) fournit background+blur+border-bottom — un dock en bas d'écran a besoin
-		   d'une bordure en HAUT, pas en bas : on l'annule et la repose explicitement ici. */
-		border-bottom: none;
-		border-top: 1px solid var(--border-soft);
-		box-shadow: 0 -6px 16px -12px rgba(74, 52, 56, 0.15);
-		/* Sans position+z-index, ce bloc non positionné peignait SOUS .sky (fixed, z-index:0)
-		   dans l'ordre d'empilement CSS — même piège que header/main, corrigé partout sauf ici :
-		   tout élément sombre posé dessus (le badge de version) se retrouvait délavé. */
 		position: relative;
 		z-index: 1;
+		flex-shrink: 0;
+		order: 2;
+		margin: 0 10px calc(8px + env(safe-area-inset-bottom, 0px));
+		display: grid;
+		grid-template-columns: 1fr;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 26px;
+		padding: 5px;
+		box-shadow: 0 14px 30px -18px rgba(34, 53, 43, 0.45);
+	}
+
+	.dock-brand,
+	.dock-version {
+		display: none;
 	}
 
 	.dock-bar {
-		display: flex;
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 		width: 100%;
-		max-width: 28rem;
 	}
 
 	.dock-tab {
-		flex: 1;
+		min-height: 58px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
+		justify-content: center;
 		gap: 2px;
-		padding: 0.6rem 0 0.25rem;
-		position: relative;
-		color: var(--muted);
-		transition: color 0.2s;
+		border-radius: 20px;
+		color: var(--ink-soft);
+		transition: background-color 180ms ease, color 180ms ease, transform 140ms cubic-bezier(0.34, 1.4, 0.64, 1);
+	}
+
+	.dock-tab:hover {
+		background: var(--bg-2);
+		color: var(--leaf-deep);
+	}
+
+	.dock-tab:active {
+		transform: scale(0.94);
+		background: var(--bg-2);
 	}
 
 	.dock-tab.active {
-		color: var(--accent);
+		background: var(--leaf-wash);
+		color: var(--leaf-deep);
 	}
 
 	.dock-icon {
-		font-size: 1.3rem;
-		line-height: 1;
 		display: flex;
-		transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, box-shadow 0.2s ease;
+		align-items: center;
+		justify-content: center;
+		position: relative;
+		line-height: 1;
 	}
 
-	/* Pastille "autocollant" pleine derrière l'icône active, plutôt qu'une
-	   barre lumineuse au-dessus — esprit papier découpé/sticker (maquette). */
-	.dock-tab.active .dock-icon {
-		color: var(--on-accent);
-		background: linear-gradient(150deg, var(--accent), var(--accent-warm));
-		border-radius: 14px;
-		padding: 0.3rem 0.7rem;
-		box-shadow: var(--shadow-accent);
-		transform: translateY(-2px) scale(1.06);
-	}
-
-	.dock-tab:active .dock-icon {
-		transform: scale(0.9);
-	}
-
-	/* Couleur pleine plutôt qu'opacité réduite : une teinte moins saturée qui
-	   reste lisible (≥4.5:1), pas un texte à moitié transparent — l'opacité
-	   comme seul moyen d'atténuer un libellé finit toujours par casser le
-	   contraste selon le fond. */
 	.dock-label {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.05rem;
-		font-size: 0.6rem;
-		font-weight: 500;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--muted);
-		transition: color 0.2s, font-weight 0.2s;
-	}
-
-	.dock-label-kh {
-		font-size: var(--fs-base);
-		text-transform: none;
-		letter-spacing: normal;
+		line-height: 1.1;
+		font-family: var(--font-display);
+		font-size: 12.5px;
+		font-weight: 700;
+		letter-spacing: -0.01em;
 		color: inherit;
 	}
 
-	.dock-tab.active .dock-label {
-		font-family: var(--font-display);
-		color: var(--accent-deep, var(--accent-warm));
-		font-weight: 600;
+	.dock-label-kh {
+		font-family: var(--font-body);
+		font-size: 13.5px;
+		font-weight: 400;
+		margin-top: 1px;
+		color: inherit;
 	}
 
 	.unread-badge {
 		position: absolute;
-		top: -4px;
-		right: -4px;
-		min-width: 16px;
-		height: 16px;
-		padding: 0 3px;
-		border-radius: 8px;
-		background: var(--accent-deep, var(--accent-warm));
+		top: -5px;
+		right: -9px;
+		min-width: 17px;
+		height: 17px;
+		padding: 0 4px;
+		border-radius: 999px;
+		background: var(--terra);
 		color: #fff;
-		font-size: 0.6rem;
+		font-size: 10.5px;
 		font-weight: 700;
-		line-height: 16px;
+		line-height: 17px;
 		text-align: center;
 		pointer-events: none;
 	}
 
-	/* Version badge — mono discret : la pastille sticker (.dock-tab.active .dock-icon) est
-	   l'unique indicateur d'état actif du dock, ce badge n'a plus besoin d'attirer l'œil. */
-	.dock-version {
-		font-size: 0.6rem;
-		font-family: 'Courier New', monospace;
-		font-weight: 600;
-		color: var(--muted-glyph);
-		margin-bottom: 4px;
-		letter-spacing: 0.06em;
-		user-select: none;
+	/* ── Desktop ≥ 900 px : barre haute, marque à gauche, onglets en pilules, version à droite ── */
+	@media (min-width: 900px) {
+		.nav-dock {
+			order: -1;
+			margin: 0;
+			display: grid;
+			grid-template-columns: 1fr auto 1fr;
+			align-items: center;
+			gap: 12px;
+			padding: 10px 28px;
+			border: 0;
+			border-bottom: 1px solid var(--line);
+			border-radius: 0;
+			box-shadow: none;
+			background: var(--surface);
+		}
+
+		.dock-brand {
+			display: block;
+			justify-self: start;
+			font-family: var(--font-display);
+			font-size: 22px;
+			font-weight: 700;
+			letter-spacing: -0.02em;
+			color: var(--leaf-deep);
+			white-space: nowrap;
+		}
+
+		.dock-bar {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			width: auto;
+		}
+
+		.dock-tab {
+			flex-direction: row;
+			gap: 8px;
+			min-height: 46px;
+			padding: 0 14px;
+			border-radius: 999px;
+		}
+
+		.dock-label {
+			align-items: flex-start;
+			font-size: 14px;
+		}
+
+		.dock-label-kh {
+			font-size: 12.5px;
+			margin-top: -1px;
+			line-height: 1.35;
+		}
+
+		.dock-version {
+			display: block;
+			justify-self: end;
+			font-size: 12px;
+			font-weight: 500;
+			color: var(--ink-soft);
+			white-space: nowrap;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.dock-tab {
+			transition-duration: 0.01ms;
+		}
+		.dock-tab:active {
+			transform: none;
+		}
 	}
 </style>

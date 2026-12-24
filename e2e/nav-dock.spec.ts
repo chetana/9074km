@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test'
 
+const PW_CHROME_PATH = process.env.PW_CHROME_PATH
+if (PW_CHROME_PATH) test.use({ launchOptions: { executablePath: PW_CHROME_PATH } })
+
 // Régression du 22/09/2026 : .nav-dock n'avait pas position+z-index explicites et peignait SOUS
 // Sky.svelte (position: fixed; z-index: 0), lavant visuellement le badge de version sans qu'aucune
 // erreur console n'apparaisse. On utilise le lien de partage coffre public (pas besoin de session).

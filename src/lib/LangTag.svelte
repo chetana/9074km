@@ -17,19 +17,24 @@
 		display: inline-flex;
 		align-items: center;
 		font-family: var(--font-display);
-		font-size: 0.6875rem;
-		font-weight: 600;
+		font-size: 12px;
+		font-weight: 700;
 		text-transform: uppercase;
 		letter-spacing: 0.02em;
-		color: var(--text-secondary);
-		background: var(--surface-2);
-		border-radius: 0.35rem;
-		padding: 0.05rem 0.35rem;
-		line-height: 1.4;
+		color: var(--ink-soft);
+		background: var(--bg-2);
+		border-radius: 999px;
+		padding: 1px 7px;
+		line-height: 1.5;
 		flex-shrink: 0;
 	}
 	.lang-tag:lang(km) {
-		font-size: var(--fs-base);
+		font-family: var(--font-body);
+		font-size: 13.5px;
+		font-weight: 500;
 		text-transform: none;
+		letter-spacing: 0;
+		background: var(--sun-wash);
+		color: var(--sun-ink);
 	}
 </style>
