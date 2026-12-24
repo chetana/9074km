@@ -1,0 +1,339 @@
+{
+  "generatedAt": "2026-12-24T11:38:49.699Z",
+  "pages": {
+    "chat-error-mobile": {
+      "route": "/chat",
+      "file": "design-lab/evidence/after2-chat-error-mobile.png",
+      "errors": [],
+      "rawErrors": [
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+      ],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": []
+    },
+    "chat-error-desktop": {
+      "route": "/chat",
+      "file": "design-lab/evidence/after2-chat-error-desktop.png",
+      "errors": [],
+      "rawErrors": [
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+      ],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": []
+    },
+    "coffre-dates-mobile": {
+      "route": "/coffre",
+      "file": "design-lab/evidence/after2-coffre-dates-mobile.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": []
+    },
+    "coffre-dates-desktop": {
+      "route": "/coffre",
+      "file": "design-lab/evidence/after2-coffre-dates-desktop.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": []
+    },
+    "coffre-jour-mobile": {
+      "route": "/coffre?y=2026&m=10&d=11",
+      "file": "design-lab/evidence/after2-coffre-jour-mobile.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": []
+    },
+    "coffre-jour-desktop": {
+      "route": "/coffre?y=2026&m=10&d=11",
+      "file": "design-lab/evidence/after2-coffre-jour-desktop.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": []
+    },
+    "coffre-events-mobile": {
+      "route": "/coffre?v=events",
+      "file": "design-lab/evidence/after2-coffre-events-mobile.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": []
+    },
+    "coffre-events-desktop": {
+      "route": "/coffre?v=events",
+      "file": "design-lab/evidence/after2-coffre-events-desktop.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": []
+    },
+    "coffre-events-album-mobile": {
+      "route": "/coffre?v=events",
+      "file": "design-lab/evidence/after2-coffre-events-album-mobile.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": 390,
+      "h1": []
+    },
+    "coffre-events-album-desktop": {
+      "route": "/coffre?v=events",
+      "file": "design-lab/evidence/after2-coffre-events-album-desktop.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": 280,
+      "h1": []
+    },
+    "coffre-event-view-mobile": {
+      "route": "/coffre?v=events&e=2",
+      "file": "design-lab/evidence/after2-coffre-event-view-mobile.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": []
+    },
+    "coffre-event-view-desktop": {
+      "route": "/coffre?v=events&e=2",
+      "file": "design-lab/evidence/after2-coffre-event-view-desktop.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": []
+    },
+    "apprendre-mobile": {
+      "route": "/apprendre",
+      "file": "design-lab/evidence/after2-apprendre-mobile.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": [
+        "Apprendre le français"
+      ]
+    },
+    "apprendre-desktop": {
+      "route": "/apprendre",
+      "file": "design-lab/evidence/after2-apprendre-desktop.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": [
+        "Apprendre le français"
+      ]
+    },
+    "scenarios-mobile": {
+      "route": "/scenarios",
+      "file": "design-lab/evidence/after2-scenarios-mobile.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": [
+        "La vraie vie en France"
+      ]
+    },
+    "scenarios-desktop": {
+      "route": "/scenarios",
+      "file": "design-lab/evidence/after2-scenarios-desktop.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": [
+        "La vraie vie en France"
+      ]
+    },
+    "scenarios-play-mobile": {
+      "route": "/scenarios",
+      "file": "design-lab/evidence/after2-scenarios-play-mobile.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": [
+        "À la boulangerie"
+      ]
+    },
+    "scenarios-play-desktop": {
+      "route": "/scenarios",
+      "file": "design-lab/evidence/after2-scenarios-play-desktop.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": [
+        "À la boulangerie"
+      ]
+    },
+    "histoires-mobile": {
+      "route": "/histoires",
+      "file": "design-lab/evidence/after2-histoires-mobile.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": [
+        "À lire, à choisir, à relire"
+      ]
+    },
+    "histoires-desktop": {
+      "route": "/histoires",
+      "file": "design-lab/evidence/after2-histoires-desktop.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": [
+        "À lire, à choisir, à relire"
+      ]
+    },
+    "histoires-scene-mobile": {
+      "route": "/histoires",
+      "file": "design-lab/evidence/after2-histoires-scene-mobile.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 390,
+      "bodyWidth": 390,
+      "clientWidth": 390,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": [
+        "Une journée à Paris"
+      ]
+    },
+    "histoires-scene-desktop": {
+      "route": "/histoires",
+      "file": "design-lab/evidence/after2-histoires-scene-desktop.png",
+      "errors": [],
+      "rawErrors": [],
+      "scrollWidth": 1280,
+      "bodyWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": [],
+      "smallTargets": [],
+      "contrastFails": [],
+      "stageH": null,
+      "h1": [
+        "Une journée à Paris"
+      ]
+    }
+  }
+}
