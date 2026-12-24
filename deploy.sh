@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 BOX=163.172.7.239
-BOX_KEY=~/.ssh/chetbox
+BOX_KEY=~/.ssh/chetbox-admin # ~/.ssh/chetbox est la clé CI (command=/opt/chet/deploy/deploy-lys.sh) : elle refuse un ssh libre
 REG=rg.fr-par.scw.cloud/chetana-apps/lys
 URL=https://lys.chetana.fr
 DRY=${1:-}
