@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { APP_VERSION } from '../src/lib/version';
 
 // Direction « Jardin de lumière » — tranche verticale (accueil/chat + horloge + navigation).
 // Vérifie les comportements touchés (chat/traduction/états, compteurs séparés, nav, cibles 44 px,
@@ -31,7 +32,7 @@ async function mockApis(page: Page, opts: { messages?: unknown[] } = {}) {
 	await page.route('**/api/**', (route) => {
 		const path = new URL(route.request().url()).pathname;
 		const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-		if (path === '/api/version') return json({ version: '1.1.14' });
+		if (path === '/api/version') return json({ version: APP_VERSION });
 		if (path === '/api/chat/messages') return json(opts.messages ?? MESSAGES);
 		if (path === '/api/chat/reactions') return json({});
 		if (path === '/api/chat/lessons') return json([]);
