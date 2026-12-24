@@ -243,7 +243,10 @@ async function runNavigation(page: Page, label: string, errors: string[]) {
 	await page.goto('/scenarios');
 	await expect(page.locator('.fn-title')).toContainText('La vraie vie en France');
 	await expect(page.locator('.dock-tab')).toHaveCount(5);
-	await expect(page.locator('.dock-version')).toBeVisible();
+	// Direction 2 : la version est visible dans la barre haute desktop, masquée sur la pilule mobile.
+	const wideNav = (page.viewportSize()?.width ?? 393) >= 900;
+	if (wideNav) await expect(page.locator('.dock-version')).toBeVisible();
+	else await expect(page.locator('.dock-version')).toBeHidden();
 
 	// Scénarios → Chat via le dock.
 	await page.locator('.dock-tab', { hasText: 'Chat' }).click();
