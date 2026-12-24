@@ -3,6 +3,8 @@ import { ev } from './support/coffre-mocks'
 import { mockCoffre } from './support/coffre-mocks'
 
 // Carrousel « Album » de la vue Évènements : vraie pile SvelteKit (serveur 5174, session de test), API simulées.
+const PW_CHROME_PATH = process.env.PW_CHROME_PATH
+if (PW_CHROME_PATH) test.use({ launchOptions: { executablePath: PW_CHROME_PATH } })
 test.use({ baseURL: 'http://localhost:5174', viewport: { width: 393, height: 852 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
 const SHOTS = process.env.SHOTS_DIR
 
