@@ -1,0 +1,94 @@
+{
+  "note": "Échantillon réel des cadeaux de Chetana. Seul Disneyland (2026-10-29, capture du 29 octobre) a une date certaine ; les autres dates sont des approximations plausibles entre le 02/11/2026 (arrivée de Lys) et le 24/12/2026. Tout est modifiable dans /coffre?v=gifts.",
+  "photosDir": "/var/home/cyin/Pictures/coffre-cadeaux-2026-12-24",
+  "gifts": [
+    {
+      "dateStart": "2026-10-29",
+      "title": "Disneyland Paris — le premier cadeau pour la France",
+      "titleKh": "ឌីស្នីឡែន ប៉ារីស — អំណោយដំបូងសម្រាប់បារាំង",
+      "story": "Les billets et la réservation pour Disneyland Paris : le premier cadeau pour la France, pendant qu'elle s'apprêtait à partir.",
+      "storyKh": "សំបុត្រ និងការកក់សម្រាប់ Disneyland Paris៖ អំណោយដំបូងសម្រាប់បារាំង ពេលដែលនាងកំពុងត្រៀមខ្លួនមក។",
+      "giver": "chetana",
+      "giverLabel": null,
+      "kind": "cadeau",
+      "photos": ["cadeau-10.png", "cadeau-11.png"]
+    },
+    {
+      "dateStart": "2026-11-05",
+      "title": "Bracelet et bague de Disneyland Paris",
+      "titleKh": "ខ្សែដៃ និងចិញ្ចៀនពី Disneyland Paris",
+      "story": "Le bracelet et la bague rapportés de Disneyland Paris.",
+      "storyKh": "ខ្សែដៃ និងចិញ្ចៀនដែលបានមកពី Disneyland Paris។",
+      "giver": "chetana",
+      "giverLabel": null,
+      "kind": "cadeau",
+      "photos": ["cadeau-04.png", "cadeau-05.png"]
+    },
+    {
+      "dateStart": "2026-11-14",
+      "title": "Sa première visite à la tour Eiffel",
+      "titleKh": "ការទស្សនាប៉ម Eiffel លើកដំបូងរបស់នាង",
+      "story": "Sa première visite à la tour Eiffel — portée jusqu'en haut parce que les talons avaient fait des ampoules.",
+      "storyKh": "ការទស្សនាប៉ម Eiffel លើកដំបូងរបស់នាង — ត្រូវបានយកឡើងខាងលើ ព្រោះស្បែកជើងកែងធ្វើឱ្យរលាកជើង។",
+      "giver": "nous",
+      "giverLabel": null,
+      "kind": "souvenir",
+      "photos": ["cadeau-06.png", "cadeau-07.png"]
+    },
+    {
+      "dateStart": "2026-11-15",
+      "title": "Le manteau façon travailleuse",
+      "titleKh": "អាវធំបែបអ្នកធ្វើការ",
+      "story": "Le manteau façon travailleuse, pour affronter le froid de Paris.",
+      "storyKh": "អាវធំបែបអ្នកធ្វើការ សម្រាប់ប្រឈមនឹងភាពត្រជាក់នៅប៉ារីស។",
+      "giver": "chetana",
+      "giverLabel": null,
+      "kind": "cadeau",
+      "photos": ["cadeau-03.png"]
+    },
+    {
+      "dateStart": "2026-11-20",
+      "title": "Son premier cocktail",
+      "titleKh": "កាក់តែលដំបូងរបស់នាង",
+      "story": "Son premier cocktail, choisi avec soin.",
+      "storyKh": "កាក់តែលដំបូងរបស់នាង ដែលបានជ្រើសរើសដោយយកចិត្តទុកដាក់។",
+      "giver": "chetana",
+      "giverLabel": null,
+      "kind": "attention",
+      "photos": ["cadeau-08.png"]
+    },
+    {
+      "dateStart": "2026-11-28",
+      "title": "Le cadeau de Kevin & Barbara — musée Grévin",
+      "titleKh": "អំណោយពី Kevin & Barbara — សារមន្ទីរ Grévin",
+      "story": "Une sortie au musée Grévin offerte par Kevin & Barbara.",
+      "storyKh": "ការទស្សនាសារមន្ទីរ Grévin ដែលផ្តល់ដោយ Kevin & Barbara។",
+      "giver": "autres",
+      "giverLabel": "Kevin & Barbara",
+      "kind": "souvenir",
+      "photos": ["cadeau-09.png"]
+    },
+    {
+      "dateStart": "2026-12-02",
+      "title": "Le café crémeux Coffee mate",
+      "titleKh": "កាហ្វេក្រែម Coffee mate",
+      "story": "Le café crémeux Coffee mate, pour des matins plus doux.",
+      "storyKh": "កាហ្វេក្រែម Coffee mate សម្រាប់ព្រឹកដ៏កក់ក្តៅជាងមុន។",
+      "giver": "lys",
+      "giverLabel": null,
+      "kind": "attention",
+      "photos": ["cadeau-01.png"]
+    },
+    {
+      "dateStart": "2026-12-06",
+      "title": "Les tasses de Noël",
+      "titleKh": "ពែងបុណ្យណូអែល",
+      "story": "Les tasses de Noël choisies ensemble.",
+      "storyKh": "ពែងបុណ្យណូអែលដែលយើងបានជ្រើសរើសជាមួយគ្នា។",
+      "giver": "nous",
+      "giverLabel": null,
+      "kind": "cadeau",
+      "photos": ["cadeau-02.png"]
+    }
+  ]
+}

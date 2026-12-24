@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isValidCoffrePath, isValidCoffrePrefix, isValidCoverPrefix, isMediaFile } from './coffre-path'
+import { isValidCoffrePath, isValidCoffrePrefix, isValidCoverPrefix, isMediaFile, isValidGiftPath, isGiftKey } from './coffre-path'
 
 describe('isValidCoffrePath', () => {
 	it('accepte un path coffre bien formé', () => {
@@ -29,6 +29,31 @@ describe('isValidCoffrePath', () => {
 
 	it('rejette une chaîne vide', () => {
 		expect(isValidCoffrePath('')).toBe(false)
+	})
+})
+
+describe('isValidGiftPath', () => {
+	it('accepte une photo sous cadeaux/AAAA/MM/JJ/', () => {
+		expect(isValidGiftPath('cadeaux/2026/12/24/abc.jpg')).toBe(true)
+		expect(isValidGiftPath('cadeaux/2026/11/03/photo.webp')).toBe(true)
+	})
+	it('rejette les chemins coffre, autres préfixes, traversal, sous-dossiers, vide', () => {
+		for (const p of [
+			'2026/12/24/photo.jpg',
+			'chat/2026/12/24.json',
+			'cadeaux/2026/12/24/sub/photo.jpg',
+			'cadeaux/2026/12/24/',
+			'cadeaux/2026/12/photo.jpg',
+			'cadeaux/2026/12/../photo.jpg',
+			'cadeaux/2026/12/24/..',
+			'',
+		]) expect(isValidGiftPath(p)).toBe(false)
+	})
+	it('les deux espaces restent étanches (coffre ≠ cadeaux)', () => {
+		expect(isValidCoffrePath('cadeaux/2026/12/24/abc.jpg')).toBe(false)
+		expect(isValidCoffrePrefix('cadeaux/')).toBe(false)
+		expect(isGiftKey('cadeaux/2026/12/24/abc.jpg')).toBe(true)
+		expect(isGiftKey('2026/12/24/abc.jpg')).toBe(false)
 	})
 })
 

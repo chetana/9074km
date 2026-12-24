@@ -36,6 +36,20 @@ export function isMediaFile(key: string): boolean {
 	return filename !== '' && !COFFRE_META_FILES.includes(filename)
 }
 
+// Photos des cadeaux : préfixe dédié `cadeaux/AAAA/MM/JJ/fichier` — jamais un path coffre (la vue Dates et les
+// évènements ne voient que les chemins YYYY/MM/DD, donc aucun cadeau ne peut fuiter dans la chronologie du coffre).
+const GIFT_PATH = /^cadeaux\/\d{4}\/\d{2}\/\d{2}\/[^/]+$/
+
+export function isValidGiftPath(path: string): boolean {
+	return GIFT_PATH.test(path) && !path.includes('..')
+}
+
+export const GIFT_PREFIX = 'cadeaux/'
+
+export function isGiftKey(key: string): boolean {
+	return key.startsWith(GIFT_PREFIX)
+}
+
 // Pour une VIGNETTE (cover année/mois, thumbnail jour) : og-image (sharp) sait redimensionner une
 // image, pas une vidéo — un fichier vidéo choisi comme couverture ferait planter le rendu.
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif|heic)$/i

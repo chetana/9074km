@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
 import { signedGetUrl } from '$lib/server/gcs'
-import { isValidCoffrePath } from '$lib/server/coffre-path'
+import { isValidCoffrePath, isValidGiftPath } from '$lib/server/coffre-path'
 import sharp from 'sharp'
 
 // AI-DEV: Endpoint public — intentionnellement sans requireAuth().
@@ -13,7 +13,7 @@ import sharp from 'sharp'
 export const GET: RequestHandler = async ({ url }) => {
   const path = url.searchParams.get('path') ?? ''
   if (!path) throw error(400, 'path is required')
-  if (!isValidCoffrePath(path)) throw error(400, 'invalid path')
+  if (!isValidCoffrePath(path) && !isValidGiftPath(path)) throw error(400, 'invalid path')
 
   const gcsUrl = await signedGetUrl(path)
   const response = await fetch(gcsUrl)
