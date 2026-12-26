@@ -118,8 +118,10 @@ export async function attachDatesMedia(id: number): Promise<number> {
 	return added;
 }
 
-export async function removeEventMedia(id: number, paths: string[]): Promise<void> {
-	await call(`/api/coffre/events/${id}/media`, { method: 'DELETE', body: JSON.stringify({ paths }) });
+/** Détache les photos de l'évènement (jamais supprimées du coffre). Rend la couverture choisie ainsi libérée. */
+export async function removeEventMedia(id: number, paths: string[]): Promise<{ cover: string | null }> {
+	const r = await call<{ cover?: string | null }>(`/api/coffre/events/${id}/media`, { method: 'DELETE', body: JSON.stringify({ paths }) });
+	return { cover: r.cover ?? null };
 }
 
 export async function fetchForDate(d: string): Promise<ForDateResult> {

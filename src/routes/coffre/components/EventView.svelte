@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { Ellipsis, MapPin, Pencil, Trash2, Image as ImageIcon, X, ArrowRightLeft, WifiOff, Images, Play, Sparkles } from 'lucide-svelte';
+	import { Ellipsis, MapPin, Pencil, Trash2, Image as ImageIcon, CircleCheck, WifiOff, Images, Play, Sparkles } from 'lucide-svelte';
 	import BottomSheet from '$lib/BottomSheet.svelte';
 	import { fetchReactions } from '$lib/api';
+	import { toggleIn } from '$lib/selection';
 	import { createMediaViewer } from '$lib/media-viewer.svelte';
 	import { filterMedia, mediaKindCounts, type MediaKindFilter, type SortOrder } from '$lib/coffre-search';
 	import { eventsStore } from '$lib/events.svelte';
 	import {
-		fetchEventMedia, cachedEventMedia, removeEventMedia, addEventMedia, patchEvent, deleteEvent, EventApiError, fetchDatesMediaCount, attachDatesMedia
+		fetchEventMedia, cachedEventMedia, patchEvent, deleteEvent, EventApiError, fetchDatesMediaCount, attachDatesMedia
 	} from '$lib/events-api';
 	import type { EventDTO } from '$lib/events-types';
 	import { T } from '$lib/events-i18n';
@@ -18,7 +19,6 @@
 	import HeroPhotos from './HeroPhotos.svelte';
 	import FileTile from './FileTile.svelte';
 	import FileViewer from './FileViewer.svelte';
-	import EventPicker from './EventPicker.svelte';
 	import { pushOverlayEntry } from '$lib/overlay';
 	import { slideOrder, isVideoPath } from '$lib/slideshow';
 
@@ -33,7 +33,6 @@
 
 	const ev = $derived(eventsStore.byId(eventId));
 	let paths = $state<string[]>([]);
-	let hidden = $state(new Set<string>()); // retirés en attente de confirmation (toast Annuler)
 	let loading = $state(true);
 	let failed = $state(false);
 	let offline = $state(false);
@@ -41,16 +40,16 @@
 	let rangeCount = $state<number | null>(null); // photos non classées des dates (serveur) ; null = inconnu
 	let confirmingRange = $state(false);
 	let confirmingDelete = $state(false); // confirmation dans le menu avant de supprimer (le toast Annuler 5 s reste ensuite)
-	let moveOpen = $state(false);
 	let selected = $state(new Set<string>());
+	let selecting = $state(false);
 	let coverPick = $state(false);
 	let viewerIndex = $state<number | null>(null);
 
-	const visible = $derived(paths.filter((p) => !hidden.has(p)));
+	const visible = $derived(paths);
 	const allDays = $derived(groupPathsByDay(visible)); // en-tête : l'évènement entier
 
-	// Filtres locaux (grille, visionneuse, diaporama). La barre disparaît pendant une sélection : on ne peut donc
-	// jamais avoir de photo sélectionnée mais cachée par un filtre.
+	// Filtres locaux (grille, visionneuse, diaporama). Changer de type vide la sélection : jamais de photo
+	// sélectionnée mais cachée par un filtre.
 	let kindFilter = $state<MediaKindFilter>('all');
 	let sortOrder = $state<SortOrder>('asc');
 	const kindCounts = $derived(mediaKindCounts(visible));
@@ -61,7 +60,7 @@
 	});
 	const kindTabs = [{ id: 'all', label: T.filterAll }, { id: 'image', label: T.filterPhotos }, { id: 'video', label: T.filterVideos }] as const;
 	const sortTabs = [{ id: 'desc', label: T.newest }, { id: 'asc', label: T.oldest }] as const;
-	const selectionMode = $derived(selected.size > 0 || coverPick);
+	const selectionMode = $derived(selecting || coverPick);
 
 	const media = createMediaViewer((e) => fail(e));
 	const urlCache = media.urls;
@@ -79,6 +78,7 @@
 		failed = false;
 		try {
 			paths = await fetchEventMedia(eventId);
+			selected = new Set([...selected].filter((p) => paths.includes(p)));
 			offline = false;
 		} catch (e) {
 			offline = e instanceof EventApiError && e.status === 0;
@@ -95,12 +95,42 @@
 		void loadMedia();
 	});
 
-	function toggle(p: string) {
-		const s = new Set(selected);
-		if (s.has(p)) s.delete(p); else s.add(p);
-		selected = s;
+	// La sélection a sa propre entrée d'historique : « retour » la quitte au lieu de quitter l'évènement.
+	let selOverlay: ReturnType<typeof pushOverlayEntry> | null = null;
+	function resetSelection() {
+		selected = new Set();
+		selecting = false;
+		coverPick = false;
 	}
-	function clearSelection() { selected = new Set(); coverPick = false; }
+	let Panel = $state<typeof import('./SelectionPanel.svelte').default | null>(null);
+	async function loadPanel() {
+		try { Panel ??= (await import('./SelectionPanel.svelte')).default; } catch (e) { clearSelection(); fail(e); }
+	}
+	function enterSelection() {
+		selecting = true;
+		void loadPanel();
+		selOverlay ??= pushOverlayEntry(() => { selOverlay = null; resetSelection(); });
+	}
+	function clearSelection() {
+		resetSelection();
+		selOverlay?.close();
+	}
+	function toggle(p: string) {
+		enterSelection();
+		selected = toggleIn(selected, p);
+	}
+	function pickKind(k: MediaKindFilter) {
+		if (selectionMode) clearSelection();
+		kindFilter = k;
+	}
+	onDestroy(() => selOverlay?.dispose());
+
+	// « Annuler » un retrait peut arriver après avoir rouvert l'évènement : l'instance affichée se recharge.
+	onMount(() => {
+		const onChanged = () => void loadMedia();
+		window.addEventListener('coffre:event-media', onChanged);
+		return () => window.removeEventListener('coffre:event-media', onChanged);
+	});
 
 	function tap(p: string, idx: number) {
 		if (selectionMode) toggle(p); else void openViewer(idx);
@@ -121,35 +151,6 @@
 		} else {
 			toasts.push({ message: T.genericError.fr, messageKh: T.genericError.kh });
 		}
-	}
-
-	// Retrait : masqué tout de suite, requête envoyée à l'expiration du toast (Annuler 5 s).
-	function removeSelected() {
-		if (!guardOnline()) return;
-		const gone = [...selected];
-		hidden = new Set([...hidden, ...gone]);
-		clearSelection();
-		toasts.push({
-			message: T.removed.fr, messageKh: T.removed.kh, actionLabel: T.cancel.fr, actionLabelKh: T.cancel.kh, duration: 5000,
-			onAction: () => { const h = new Set(hidden); gone.forEach((g) => h.delete(g)); hidden = h; },
-			onExpire: async () => {
-				try { await removeEventMedia(eventId, gone); await loadMedia(); void eventsStore.load(); }
-				catch (e) { const h = new Set(hidden); gone.forEach((g) => h.delete(g)); hidden = h; fail(e); }
-			}
-		});
-	}
-
-	async function moveTo(target: EventDTO) {
-		moveOpen = false;
-		if (!guardOnline()) return;
-		const moving = [...selected];
-		try {
-			await addEventMedia(target.id, moving);
-			clearSelection();
-			toasts.push({ message: T.moved.fr, messageKh: T.moved.kh });
-			await loadMedia();
-			void eventsStore.load();
-		} catch (e) { fail(e); }
 	}
 
 	const IMAGE = /\.(jpe?g|png|webp|gif|heic)$/i;
@@ -189,11 +190,11 @@
 		} catch (e) { fail(e); }
 	}
 
-	function startCoverPick() { menuOpen = false; selected = new Set(); coverPick = true; }
-
-	function confirmCover() {
-		const [p] = [...selected];
-		if (p) void setCover(p);
+	function startCoverPick() {
+		menuOpen = false;
+		enterSelection();
+		selected = new Set();
+		coverPick = true;
 	}
 
 	function deleteThisEvent() {
@@ -240,6 +241,7 @@
 	}
 
 	const flat = $derived(days.flatMap((d) => d.paths));
+
 	const names = $derived(ev ? displayNames(ev, readerLang) : null);
 	const range = $derived(ev ? heroDate(ev.dates.start, ev.dates.end) : null);
 
@@ -304,13 +306,14 @@
 	function onScroll() {
 		if (locked || !scroller || !chipBar) return;
 		const sections = [...scroller.querySelectorAll<HTMLElement>('section[data-day]')];
-		const line = chipBar.offsetHeight + 24;
+		const line = chipBar.offsetHeight + headHeight() + 24;
 		let cur = sections[0];
 		for (const s of sections) if (sectionTop(s) <= line) cur = s;
 		if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) cur = sections[sections.length - 1];
 		activeDay = cur?.dataset.day ?? null;
 	}
 	const unlock = () => (locked = false);
+	const headHeight = () => scroller?.querySelector<HTMLElement>('.selbar .head')?.offsetHeight ?? 0;
 
 	function goToDay(date: string) {
 		const s = scroller?.querySelector(`section[data-day="${date}"]`);
@@ -318,7 +321,7 @@
 		locked = true;
 		activeDay = date;
 		const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		scroller.scrollTo({ top: scroller.scrollTop + sectionTop(s) - chipBar.offsetHeight, behavior: smooth ? 'smooth' : 'auto' });
+		scroller.scrollTo({ top: scroller.scrollTop + sectionTop(s) - chipBar.offsetHeight - headHeight(), behavior: smooth ? 'smooth' : 'auto' });
 	}
 
 	// La chip active reste visible dans la barre horizontale.
@@ -328,7 +331,18 @@
 	});
 </script>
 
-<div class="event-view" bind:this={scroller} onscroll={onScroll} onwheel={unlock} ontouchstart={unlock} onpointerdown={unlock} onkeydown={unlock} role="presentation">
+<div class="event-view" class:selecting={selectionMode} bind:this={scroller} onscroll={onScroll} onwheel={unlock} ontouchstart={unlock} onpointerdown={unlock} onkeydown={unlock} role="presentation">
+	{#if selectionMode && Panel}
+		<Panel
+			{eventId} {readerLang} {selected} {flat} {coverPick} {onCreateFor} {guardOnline} {fail}
+			onSelect={(next) => (selected = next)}
+			onClear={clearSelection}
+			onGone={(gone) => (paths = paths.filter((p) => !gone.has(p)))}
+			onReload={loadMedia}
+			onCover={(p) => void setCover(p)}
+		/>
+	{/if}
+
 	{#if ev && names && range}
 		<header class="hero" style={colorStyle(ev.color)}>
 			<HeroPhotos photos={heroPhotos.length ? heroPhotos : ev.cover ? [ev.cover] : []} suspended={viewerIndex !== null || slideshowOpen || menuOpen} />
@@ -359,45 +373,30 @@
 		<div class="banner" role="status"><WifiOff size={16} aria-hidden="true" /> {T.offline.fr} · <span lang="km">{T.offline.kh}</span></div>
 	{/if}
 
-	{#if ev && visible.length > 0 && !selectionMode}
+	{#if ev && visible.length > 0}
 		<div class="playbar">
-			<button class="play" onclick={openSlideshow} aria-label="{T.slideshow.fr} · {T.slideshow.kh}">
+			<button class="play" onclick={openSlideshow} disabled={selectionMode} aria-label="{T.slideshow.fr} · {T.slideshow.kh}">
 				<Play size={20} fill="currentColor" aria-hidden="true" />
 				<span>{T.slideshow.fr}</span><span class="kh" lang="km">{T.slideshow.kh}</span>
 			</button>
 			{#if heroPhotos.length > 0 && activeKind !== 'video'}
-				<button class="surprise" onclick={surprise} aria-label="{T.surprise.fr} · {T.surprise.kh}">
+				<button class="surprise" onclick={surprise} disabled={selectionMode} aria-label="{T.surprise.fr} · {T.surprise.kh}">
 					<Sparkles size={18} aria-hidden="true" />
 					<span class="s-txt"><span>{T.surprise.fr}</span><span class="kh" lang="km">{T.surprise.kh}</span></span>
 				</button>
 			{/if}
+			<button class="surprise pick-mode" onclick={enterSelection} disabled={selectionMode} aria-label="{T.select.fr} · {T.select.kh}">
+				<CircleCheck size={18} aria-hidden="true" />
+				<span class="s-txt"><span>{T.select.fr}</span><span class="kh" lang="km">{T.select.kh}</span></span>
+			</button>
 		</div>
 	{/if}
 
-	{#if selectionMode}
-		<div class="selbar">
-			<span class="count">
-				{#if coverPick && selected.size === 0}<span>{T.coverHint.fr}</span><span class="kh" lang="km">{T.coverHint.kh}</span>
-				{:else}{selected.size} {T.selected.fr}{/if}
-			</span>
-			<div class="acts">
-				{#if coverPick}
-					<button class="act" disabled={selected.size !== 1} onclick={confirmCover}><ImageIcon size={20} /><span>{T.cover.fr}</span><span class="kh" lang="km">{T.cover.kh}</span></button>
-				{:else}
-					<button class="act" onclick={removeSelected}><X size={20} /><span>{T.remove.fr}</span><span class="kh" lang="km">{T.remove.kh}</span></button>
-					<button class="act" onclick={() => (moveOpen = true)}><ArrowRightLeft size={20} /><span>{T.moveTo.fr.replace('…', '')}</span><span class="kh" lang="km">{T.moveTo.kh.replace('…', '')}</span></button>
-					<button class="act" disabled={selected.size !== 1} onclick={() => { const [p] = [...selected]; void setCover(p); }}><ImageIcon size={20} /><span>{T.cover.fr}</span><span class="kh" lang="km">{T.cover.kh}</span></button>
-				{/if}
-				<button class="act ghost" onclick={clearSelection}><span>{T.cancel.fr}</span><span class="kh" lang="km">{T.cancel.kh}</span></button>
-			</div>
-		</div>
-	{/if}
-
-	{#if ev && visible.length > 0 && !selectionMode}
+	{#if ev && visible.length > 0}
 		<div class="filters">
 			<div class="segs" role="group" aria-label="{T.filterType.fr} · {T.filterType.kh}">
 				{#each kindTabs as t (t.id)}
-					<button class="fseg" aria-pressed={activeKind === t.id} disabled={kindCounts[t.id] === 0} onclick={() => (kindFilter = t.id)}>
+					<button class="fseg" aria-pressed={activeKind === t.id} disabled={kindCounts[t.id] === 0} onclick={() => pickKind(t.id)}>
 						<span>{t.label.fr} <span class="n">{kindCounts[t.id]}</span></span><span class="kh" lang="km">{t.label.kh}</span>
 					</button>
 				{/each}
@@ -428,7 +427,7 @@
 				<p class="kh hint" lang="km">{T.emptyEventHint.kh}</p>
 			</div>
 		{:else}
-			{#if days.length > 1 && !selectionMode}
+			{#if days.length > 1}
 				<nav class="daychips" bind:this={chipBar} aria-label="{T.daysNav.fr} · {T.daysNav.kh}">
 					{#each days as d (d.date)}
 						{@const c = dayChip(d.date)}
@@ -532,16 +531,7 @@
 	</div>
 </BottomSheet>
 
-<EventPicker
-	open={moveOpen}
-	mode="move"
-	date={null}
-	excludeId={eventId}
-	{readerLang}
-	onPick={(t) => void moveTo(t)}
-	onCreate={() => { moveOpen = false; onCreateFor([...selected]); }}
-	onclose={() => (moveOpen = false)}
-/>
+
 
 <style>
 	.event-view { display: flex; flex-direction: column; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + var(--space-8)); }
@@ -589,6 +579,9 @@
 	.fseg:disabled { opacity: 0.45; }
 	.fseg:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 	.daychips { position: sticky; top: 0; z-index: 3; display: flex; gap: var(--space-2); overflow-x: auto; flex-shrink: 0; padding: var(--space-2) var(--space-3); background: color-mix(in srgb, var(--bg) 94%, transparent); scrollbar-width: none; }
+	.selecting .daychips { top: 4rem; }
+	.selecting { padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 8rem); }
+	.play:disabled, .surprise:disabled { opacity: 0.45; }
 	.chip { flex-shrink: 0; min-height: var(--btn-tap); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px var(--space-4); border-radius: var(--radius-full); background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: var(--fs-md); line-height: 1.2; }
 	.chip .kh { font-size: var(--fs-base); line-height: var(--lh-kh); }
 	.chip[aria-current] { background: var(--accent); border-color: var(--accent-deep); color: var(--on-accent); font-weight: 600; }
@@ -596,14 +589,6 @@
 	.play .kh { font-size: var(--fs-lg); line-height: var(--lh-kh); }
 	.banner { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) var(--space-4) 0; padding: var(--space-2) var(--space-3); background: var(--peach); color: var(--peach-text); border-radius: var(--radius-md); font-size: var(--fs-md); }
 	.banner span { font-size: 1rem; }
-	.selbar { position: sticky; top: 0; z-index: 3; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-sm); }
-	.count { font-size: var(--fs-md); display: flex; flex-direction: column; }
-	.count .kh { font-size: var(--fs-lg); }
-	.acts { display: flex; gap: var(--space-1); }
-	.act { flex: 1; min-height: 3.25rem; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--radius-md); background: var(--raised); color: var(--on-accent); font-size: var(--fs-sm); line-height: 1.15; padding: var(--space-1); }
-	.act .kh { font-size: 1rem; line-height: var(--lh-kh); }
-	.act.ghost { background: none; color: var(--text-secondary); }
-	.act:disabled { opacity: 0.45; }
 	.body { padding: var(--space-3) var(--space-1) 0; display: flex; flex-direction: column; gap: var(--space-4); }
 	.day { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 600; margin: 0 var(--space-2) var(--space-2); padding: var(--space-2) var(--space-3); display: flex; align-items: center; gap: var(--space-2); background: var(--surface-2); border-left: 4px solid var(--accent); border-radius: var(--radius-md); }
 	.d-txt { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }

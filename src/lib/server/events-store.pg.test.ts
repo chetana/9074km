@@ -75,7 +75,10 @@ describe.skipIf(!isLocal)('events-store (Postgres local jetable)', () => {
 		expect(await listEventMedia(a.id)).toEqual(['2027/01/01/y.jpg'])
 		expect(await listEventMedia(b.id)).toEqual(['2027/01/01/x.jpg'])
 		expect((await getEvent(a.id, TODAY))!.cover).toBe('2027/01/01/y.jpg')
-		expect(await removeEventMedia(b.id, ['2027/01/01/x.jpg', '2027/01/01/inconnu.jpg'])).toBe(1)
+		// la couverture choisie qu'on retire est rendue (« Annuler » la remet), sinon null
+		expect((await patchEvent(b.id, { ifVersion: 1, coverPath: '2027/01/01/x.jpg' }, {}, TODAY)).kind).toBe('ok')
+		expect(await removeEventMedia(b.id, ['2027/01/01/x.jpg', '2027/01/01/inconnu.jpg'])).toEqual({ removed: 1, cover: '2027/01/01/x.jpg' })
+		expect(await removeEventMedia(b.id, ['2027/01/01/x.jpg'])).toEqual({ removed: 0, cover: null })
 		expect(await addEventMedia(424242, uid, ['2027/01/01/x.jpg'])).toBe(false)
 		expect(await listEventMedia(424242)).toBeNull()
 	})

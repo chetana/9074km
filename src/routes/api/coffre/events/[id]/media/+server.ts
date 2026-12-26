@@ -40,7 +40,7 @@ export const DELETE: RequestHandler = async (event) => {
   await requireAuth(event)
   const { id, paths } = await readPaths(event)
   await ensureCoffreSchema()
-  const removed = await removeEventMedia(id, paths)
-  if (removed === null) throw error(404, 'event not found')
-  return json({ success: true, removed })
+  const res = await removeEventMedia(id, paths)
+  if (res === null) throw error(404, 'event not found')
+  return json({ success: true, removed: res.removed, cover: res.cover })
 }

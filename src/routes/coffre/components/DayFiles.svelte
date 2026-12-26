@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
+	import DeleteMediaConfirm from './DeleteMediaConfirmLazy.svelte';
 	import {
 		listObjects,
 		signDownload,
@@ -36,12 +37,12 @@
 	import { Trash2 } from 'lucide-svelte';
 	import FabUpload from './FabUpload.svelte';
 	import FileViewer from './FileViewer.svelte';
-	import EventPicker from './EventPicker.svelte';
+	import EventPicker from './EventPickerLazy.svelte';
 	import EventForm from './EventFormLazy.svelte';
 	import { userStore } from '$lib/auth';
 	import { fetchForDate, addEventMedia, removeEventMedia, EventApiError } from '$lib/events-api';
 	import { eventsStore } from '$lib/events.svelte';
-	import { readerLangFor, displayNames, formatRange } from '$lib/events-ui';
+	import { readerLangFor, displayNames, formatRange, fillT } from '$lib/events-ui';
 	import { T } from '$lib/events-i18n';
 	import { toasts } from '$lib/toast.svelte';
 	import type { EventDTO } from '$lib/events-types';
@@ -105,6 +106,7 @@
 	let columns = $state(2);
 	let selectionMode = $state(false);
 	let selected = $state(new Set<string>());
+	let confirmingDelete = $state(false);
 	let uploadPhase = $state<'idle' | 'compressing' | 'uploading'>('idle');
 	let uploadCurrent = $state(0);
 	let uploadTotal = $state(0);
@@ -458,20 +460,33 @@
 	async function deleteSelected() {
 		if (selected.size === 0) return;
 		const names = Array.from(selected);
-		const confirmed = confirm(
-			`Supprimer ${names.length} fichier(s) ? · លុប ${names.length} ឯកសារ ?`
-		);
-		if (!confirmed) return;
-
-		await Promise.all(names.map((name) => deleteObject(name)));
+		confirmingDelete = false;
+		const { runEach, khmerDigits } = await import('$lib/selection-bulk');
+		const { S } = await import('$lib/selection-i18n');
+		const res = await runEach(names, 4, deleteObject);
 		// Retire aussi les photos supprimées de leur évènement (sinon tuiles fantômes dans l'évènement).
 		const byEvent = new Map<number, string[]>();
-		for (const n of names) if (tags[n] !== undefined) byEvent.set(tags[n], [...(byEvent.get(tags[n]) ?? []), n]);
+		for (const n of res.done) if (tags[n] !== undefined) byEvent.set(tags[n], [...(byEvent.get(tags[n]) ?? []), n]);
 		await Promise.all([...byEvent].map(([id, ps]) => removeEventMedia(id, ps).catch(() => {})));
 		if (byEvent.size) void eventsStore.load();
 		invalidateListCache(`${year}/${month}/${day}/`);
-		clearSelection();
+		if (res.failed.length) {
+			selected = new Set(res.failed); // jamais d'échec silencieux : le reste reste sélectionné
+			toasts.push({ message: fillT(S.deleteFailedN.fr, { n: res.failed.length }), messageKh: S.deleteFailedN.kh.replace('{n}', khmerDigits(res.failed.length)) });
+		} else clearSelection();
 		refreshAll();
+	}
+
+	// Changer de jour vide la sélection ; Échap la quitte.
+	$effect(() => {
+		void prefix;
+		untrack(clearSelection);
+	});
+	function onWindowKey(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || e.defaultPrevented || !selectionMode || viewerIndex !== null) return;
+		if (confirmingDelete) confirmingDelete = false;
+		else if (pickerOpen) pickerOpen = false;
+		else if (!formOpen) clearSelection();
 	}
 
 	// --- Note ---
@@ -526,6 +541,8 @@
 	const currentDayLabel = $derived((() => { const l = dayLabel(`${year}-${month}-${day}`); return `${parseInt(day, 10)} ${l.fr} · ${l.kh}`; })());
 </script>
 
+<svelte:window onkeydown={onWindowKey} />
+
 <div class="day-files">
 	<!-- Day navigation bar -->
 	<DayNavBar
@@ -560,7 +577,7 @@
 					<button onclick={selectAllDay} class="select-all">{T.selectAll.fr} ({mediaItems.length}) <span lang="km">{T.selectAll.kh}</span></button>
 				{/if}
 				<button type="button" onclick={() => (pickerOpen = true)} class="event-btn">{T.addTo.fr} <span lang="km">{T.addTo.kh}</span></button>
-				<button type="button" onclick={deleteSelected} class="delete-btn"><Trash2 size={16} strokeWidth={1.9} aria-hidden="true" /> Supprimer</button>
+				<button type="button" onclick={() => (confirmingDelete = true)} class="delete-btn" aria-label="{T.deleteForever.fr} · {T.deleteForever.kh}"><Trash2 size={16} strokeWidth={1.9} aria-hidden="true" /> Supprimer</button>
 				<button type="button" onclick={clearSelection} class="cancel-btn">Annuler</button>
 			</div>
 		</div>
@@ -617,6 +634,8 @@
 			{/each}
 		{/if}
 	</div>
+
+	<DeleteMediaConfirm open={confirmingDelete} count={selected.size} onConfirm={() => void deleteSelected()} onclose={() => (confirmingDelete = false)} />
 
 	<EventPicker
 		open={pickerOpen}

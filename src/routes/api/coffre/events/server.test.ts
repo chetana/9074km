@@ -221,8 +221,8 @@ describe('/events/:id/media', () => {
 		expect(store.addEventMedia).not.toHaveBeenCalled()
 	})
 	it('DELETE : retire, 404 si évènement absent', async () => {
-		store.removeEventMedia.mockResolvedValueOnce(2).mockResolvedValueOnce(null)
-		expect((await (await MDELETE(ev({ params: p, body: { paths: ['2026/11/30/a.jpg'] } }))).json()).removed).toBe(2)
+		store.removeEventMedia.mockResolvedValueOnce({ removed: 2, cover: '2026/11/30/a.jpg' }).mockResolvedValueOnce(null)
+		expect((await (await MDELETE(ev({ params: p, body: { paths: ['2026/11/30/a.jpg'] } }))).json())).toEqual({ success: true, removed: 2, cover: '2026/11/30/a.jpg' })
 		await expect(MDELETE(ev({ params: p, body: { paths: ['2026/11/30/a.jpg'] } }))).rejects.toMatchObject({ status: 404 })
 	})
 })

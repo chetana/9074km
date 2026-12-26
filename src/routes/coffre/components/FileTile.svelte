@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Check } from 'lucide-svelte';
 	import { ogImageUrl } from '$lib/api';
 	import { generateVideoThumbnail } from '$lib/thumbnailer';
 
@@ -32,18 +33,37 @@
 		}
 	});
 
-	// Long-press detection
+	// Appui long (~450 ms) → sélection.
 	let pressTimer: ReturnType<typeof setTimeout> | null = null;
+
+	// Au relâchement, le navigateur envoie un « click » à ce qui se trouve SOUS LE DOIGT : la vignette (qui se
+	// décocherait) ou la barre d'actions apparue entre-temps. On l'avale ; un nouvel appui désarme.
+	function swallowReleaseClick() {
+		const off = () => {
+			window.removeEventListener('click', swallow, true);
+			window.removeEventListener('pointerdown', off, true);
+		};
+		const swallow = (e: MouseEvent) => {
+			if (e.detail === 0) return; // clavier / lecteur d'écran
+			e.preventDefault();
+			e.stopPropagation();
+			off();
+		};
+		window.addEventListener('click', swallow, true);
+		window.addEventListener('pointerdown', off, true);
+	}
 	let pressStartX = 0;
 	let pressStartY = 0;
 
 	function onPointerDown(e: PointerEvent) {
+		if (e.button > 0) return;
 		pressStartX = e.clientX;
 		pressStartY = e.clientY;
 		pressTimer = setTimeout(() => {
 			pressTimer = null;
+			swallowReleaseClick();
 			onLongPress();
-		}, 500);
+		}, 450);
 	}
 
 	function onPointerMove(e: PointerEvent) {
@@ -72,6 +92,14 @@
 		}
 	}
 
+	function onKey(e: KeyboardEvent) {
+		if (e.key !== 'Enter' && e.key !== ' ') return;
+		e.preventDefault();
+		if (!e.repeat) handleTap();
+	}
+
+	const label = $derived(`${isVideo ? 'Vidéo · វីដេអូ' : 'Photo · រូបថត'} ${name.split('/').pop()}`);
+
 	// Image src: use og-image proxy for images, videoThumb for videos
 	const imgSrc = $derived(isVideo ? videoThumb : ogImageUrl(name, thumbWidth));
 
@@ -79,18 +107,22 @@
 	const reactionDisplay = $derived(reactions.slice(0, 3));
 </script>
 
+<div class="tile-wrap">
 <div
 	class="tile"
 	class:selected
 	class:has-badge={!!uploader || reactionDisplay.length > 0}
-	role="button"
+	role={selectionMode ? 'checkbox' : 'button'}
+	aria-checked={selectionMode ? selected : undefined}
+	aria-label={label}
 	tabindex="0"
 	onpointerdown={onPointerDown}
 	onpointermove={onPointerMove}
 	onpointerup={onPointerUp}
 	onpointercancel={onPointerUp}
 	onclick={handleTap}
-	onkeydown={(e) => e.key === 'Enter' && handleTap()}
+	onkeydown={onKey}
+	oncontextmenu={(e) => { if (selectionMode || pressTimer) e.preventDefault(); }}
 >
 	<!-- Media -->
 	{#if imgSrc}
@@ -108,8 +140,8 @@
 
 	<!-- Selection checkbox -->
 	{#if selectionMode}
-		<div class="checkbox" class:checked={selected}>
-			{#if selected}✓{/if}
+		<div class="checkbox" class:checked={selected} aria-hidden="true">
+			{#if selected}<Check size={16} strokeWidth={3.5} />{/if}
 		</div>
 	{/if}
 
@@ -128,8 +160,52 @@
 		<div class="reactions-badge">{reactionDisplay.join('')}</div>
 	{/if}
 </div>
+{#if !selectionMode}
+	<!-- Souris / clavier : case discrète au survol ou au focus (au doigt, c'est l'appui long). -->
+	<button type="button" class="pick" onclick={onLongPress} aria-label="Sélectionner · ជ្រើសរើស {name.split('/').pop()}">
+		<span><Check size={16} strokeWidth={3} aria-hidden="true" /></span>
+	</button>
+{/if}
+</div>
 
 <style>
+	.tile-wrap {
+		position: relative;
+		width: 100%;
+		height: 100%;
+	}
+
+	.pick {
+		display: none;
+		position: absolute;
+		top: 0;
+		right: 0;
+		width: 2.75rem;
+		height: 2.75rem;
+		place-items: center;
+		opacity: 0;
+		z-index: 2;
+	}
+	.pick span {
+		display: grid;
+		place-items: center;
+		width: 1.5rem;
+		height: 1.5rem;
+		border-radius: 50%;
+		border: 2px solid white;
+		background: color-mix(in srgb, var(--text) 45%, transparent);
+		color: white;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.pick { display: grid; }
+		.tile-wrap:hover .pick, .tile-wrap:focus-within .pick { opacity: 1; }
+	}
+
+	.tile:focus-visible, .pick:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: -3px;
+	}
+
 	.tile {
 		position: relative;
 		width: 100%;
@@ -162,9 +238,16 @@
 	}
 
 	.tile.selected {
-		border-color: var(--accent);
-		outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent);
-		outline-offset: 1px;
+		border-color: var(--accent-deep);
+	}
+	/* Voile léger d'accent sur la sélection */
+	.tile.selected::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: color-mix(in srgb, var(--accent) 30%, transparent);
+		pointer-events: none;
+		z-index: 1;
 	}
 
 	.tile img {
@@ -217,11 +300,22 @@
 		justify-content: center;
 		font-size: var(--fs-sm);
 		color: white;
+		z-index: 2;
 	}
 
 	.checkbox.checked {
-		background: var(--accent);
-		border-color: var(--accent);
+		background: var(--accent-deep);
+		border-color: white;
+		animation: pop 0.18s ease-out;
+	}
+
+	@keyframes pop {
+		from { transform: scale(0.6); }
+		60% { transform: scale(1.18); }
+		to { transform: scale(1); }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.checkbox.checked { animation: none; }
 	}
 
 	.uploader-badge {

@@ -208,13 +208,15 @@ export async function attachUnattachedInRange(id: number, userId: number): Promi
   })
 }
 
-export async function removeEventMedia(id: number, paths: string[]): Promise<number | null> {
+/** Détache seulement (les médias restent au coffre). `cover` = couverture CHOISIE libérée par ce retrait, pour « Annuler ». */
+export async function removeEventMedia(id: number, paths: string[]): Promise<{ removed: number; cover: string | null } | null> {
   return getDB().transaction(async (tx) => {
-    const ev = rows(await tx.execute(sql`SELECT 1 FROM events WHERE id = ${id} AND deleted_at IS NULL`))
+    const ev = rows(await tx.execute(sql`SELECT cover_path FROM events WHERE id = ${id} AND deleted_at IS NULL FOR UPDATE`))
     if (!ev.length) return null
     const del = rows(await tx.execute(sql`DELETE FROM event_media WHERE event_id = ${id} AND media_path = ANY(${textArray(paths)}) RETURNING media_path`))
     await tx.execute(sql`UPDATE events SET cover_path = NULL WHERE id = ${id} AND cover_path = ANY(${textArray(paths)})`)
-    return del.length
+    const cover = ev[0].cover_path as string | null
+    return { removed: del.length, cover: cover && paths.includes(cover) ? cover : null }
   })
 }
 

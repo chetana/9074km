@@ -34,7 +34,7 @@
 	});
 </script>
 
-<div class="stack" aria-live="polite" style={dockH ? `bottom: ${dockH + 8}px` : undefined}>
+<div class="stack" aria-live="polite" style={dockH ? `bottom: calc(${dockH + 8}px + var(--selbar-h, 0px))` : undefined}>
 	{#each toasts.items as t (t.id)}
 		<div class="toast" role="status">
 			<span class="msg">{t.message}{#if t.messageKh}<span class="kh" lang="km">{t.messageKh}</span>{/if}</span>

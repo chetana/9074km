@@ -9,7 +9,7 @@
 	import { displayNames, formatRange, fillT, type ReaderLang } from '$lib/events-ui';
 	import { skippedMessage } from '$lib/upload-attach';
 	import { U } from '$lib/upload-i18n';
-	import EventPicker from './EventPicker.svelte';
+	import EventPicker from './EventPickerLazy.svelte';
 
 	interface Props {
 		suggestion: SuggestionDTO;
