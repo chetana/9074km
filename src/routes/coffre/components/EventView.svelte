@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { Ellipsis, MapPin, Pencil, Trash2, Image as ImageIcon, X, ArrowRightLeft, WifiOff, Images } from 'lucide-svelte';
+	import { Ellipsis, MapPin, Pencil, Trash2, Image as ImageIcon, X, ArrowRightLeft, WifiOff, Images, Play } from 'lucide-svelte';
 	import BottomSheet from '$lib/BottomSheet.svelte';
 	import {
 		ogImageUrl, signDownload, previewUrl, fetchReactions, saveReactions
@@ -18,6 +18,9 @@
 	import FileTile from './FileTile.svelte';
 	import FileViewer from './FileViewer.svelte';
 	import EventPicker from './EventPicker.svelte';
+	import Slideshow from './Slideshow.svelte';
+	import { pushOverlayEntry } from '$lib/overlay';
+	import { slideOrder } from '$lib/slideshow';
 
 	interface Props {
 		eventId: number;
@@ -93,7 +96,7 @@
 	function clearSelection() { selected = new Set(); coverPick = false; }
 
 	function tap(p: string, idx: number) {
-		if (selectionMode) toggle(p); else viewerIndex = idx;
+		if (selectionMode) toggle(p); else void openViewer(idx);
 	}
 
 	function guardOnline(): boolean {
@@ -202,25 +205,57 @@
 		});
 	}
 
-	// --- Viewer : réactions chargées à l'ouverture pour les jours de l'évènement ---
+	// --- Viewer : réactions ---
 	let dayReactions = $state<Record<string, Record<string, string[]>>>({});
-	const viewerReactions = $derived.by(() => {
-		const merged: Record<string, string[]> = {};
-		for (const r of Object.values(dayReactions)) Object.assign(merged, r);
-		return merged;
-	});
+	// Réactions du seul jour affiché : deux jours peuvent avoir des fichiers de même nom.
+	let shownPath = $state<string | null>(null);
+	const viewerReactions = $derived(shownPath ? (dayReactions[shownPath.split('/').slice(0, 3).join('-')] ?? {}) : {});
 
-	async function openViewer(i: number) {
+	// Plein écran (visionneuse ou diaporama) : une entrée d'historique, « retour » revient à l'évènement.
+	let slideshowOpen = $state(false);
+	let overlay: ReturnType<typeof pushOverlayEntry> | null = null;
+	function openOverlay() {
+		overlay?.dispose();
+		overlay = pushOverlayEntry(() => {
+			viewerIndex = null;
+			slideshowOpen = false;
+			overlay = null;
+		});
+	}
+	const closeOverlay = () => overlay?.close();
+	onDestroy(() => overlay?.dispose());
+
+	function openViewer(i: number) {
 		viewerIndex = i;
-		const missing = days.map((d) => d.date).filter((d) => !(d in dayReactions)).slice(0, 12);
-		const loaded = await Promise.all(missing.map(async (d) => [d, await fetchReactions(...(d.split('-') as [string, string, string]))] as const));
-		dayReactions = { ...dayReactions, ...Object.fromEntries(loaded) };
+		openOverlay();
+	}
+	function openSlideshow() {
+		slideshowOpen = true;
+		openOverlay();
+	}
+
+	// Réactions du jour affiché, chargées à la demande : sans elles, réagir écraserait celles du serveur.
+	const reactionLoads = new Map<string, Promise<void>>();
+	function ensureReactions(path: string) {
+		const [y, m, d] = path.split('/');
+		const key = `${y}-${m}-${d}`;
+		let load = reactionLoads.get(key);
+		if (!load) {
+			load = fetchReactions(y, m, d).then(
+				(r) => { dayReactions = { ...dayReactions, [key]: r }; },
+				() => { reactionLoads.delete(key); throw new Error('reactions'); }
+			);
+			reactionLoads.set(key, load);
+		}
+		return load;
 	}
 
 	async function toggleReaction(path: string, emoji: string) {
 		const [y, m, d, file] = path.split('/');
 		const key = `${y}-${m}-${d}`;
+		try { await ensureReactions(path); } catch (e) { fail(e); return; }
 		const cur = dayReactions[key] ?? {};
+		// La visionneuse passe le chemin complet ; la clé stockée est le nom du fichier.
 		const list = cur[file] ?? [];
 		const next = { ...cur, [file]: list.includes(emoji) ? list.filter((e) => e !== emoji) : [...list, emoji] };
 		dayReactions = { ...dayReactions, [key]: next };
@@ -267,6 +302,15 @@
 
 	{#if offline}
 		<div class="banner" role="status"><WifiOff size={16} aria-hidden="true" /> {T.offline.fr} · <span lang="km">{T.offline.kh}</span></div>
+	{/if}
+
+	{#if ev && visible.length > 0 && !selectionMode}
+		<div class="playbar">
+			<button class="play" onclick={openSlideshow} aria-label="{T.slideshow.fr} · {T.slideshow.kh}">
+				<Play size={20} fill="currentColor" aria-hidden="true" />
+				<span>{T.slideshow.fr}</span><span class="kh" lang="km">{T.slideshow.kh}</span>
+			</button>
+		</div>
 	{/if}
 
 	{#if selectionMode}
@@ -319,7 +363,7 @@
 									selected={selected.has(p)}
 									{selectionMode}
 									thumbWidth={300}
-									onTap={() => void openViewer(flat.indexOf(p))}
+									onTap={() => tap(p, flat.indexOf(p))}
 									onLongPress={() => toggle(p)}
 								/>
 							</div>
@@ -337,7 +381,10 @@
 			reactions={viewerReactions}
 			hasPrevDay={false}
 			hasNextDay={false}
-			onClose={() => (viewerIndex = null)}
+			onClose={closeOverlay}
+			title={names?.primary ?? null}
+			titleLang={names?.primaryLang}
+			onIndexChange={(p) => { shownPath = p; void ensureReactions(p).catch(() => {}); }}
 			onReactionToggle={toggleReaction}
 			onGetUrl={getUrl}
 			onShare={shareLink}
@@ -346,6 +393,17 @@
 			coverName={ev?.cover ?? null}
 			onPrevDay={() => {}}
 			onNextDay={() => {}}
+		/>
+	{/if}
+	{#if slideshowOpen && ev && names && range}
+		<Slideshow
+			paths={slideOrder(flat)}
+			title={names.primary}
+			titleLang={names.primaryLang}
+			date={readerLang === 'kh' ? range.kh : range.fr}
+			dateLang={readerLang === 'kh' ? 'km' : 'fr'}
+			onGetUrl={getUrl}
+			onClose={closeOverlay}
 		/>
 	{/if}
 </div>
@@ -426,6 +484,9 @@
 	.meta { font-size: var(--fs-md); color: var(--text-secondary); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 	.pending { font-size: var(--fs-md); color: var(--gold-text); }
 	.pending span { font-size: 1rem; }
+	.playbar { display: flex; justify-content: center; padding: var(--space-3) var(--space-4) 0; }
+	.play { min-height: 3rem; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-6); border-radius: var(--radius-full); background: linear-gradient(150deg, var(--accent), var(--accent-warm)); color: var(--on-accent); box-shadow: var(--shadow-accent); font-weight: 600; font-size: var(--fs-lg); }
+	.play .kh { font-size: var(--fs-lg); line-height: var(--lh-kh); }
 	.banner { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) var(--space-4) 0; padding: var(--space-2) var(--space-3); background: var(--peach); color: var(--peach-text); border-radius: var(--radius-md); font-size: var(--fs-md); }
 	.banner span { font-size: 1rem; }
 	.selbar { position: sticky; top: 0; z-index: 3; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-sm); }

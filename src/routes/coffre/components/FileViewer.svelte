@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
-	import { X, Star, Download } from 'lucide-svelte';
+	import { X, Star, Download, ChevronLeft } from 'lucide-svelte';
+	import { focusTrap } from '$lib/overlay';
+	import { T } from '$lib/events-i18n';
 	import { REACTIONS } from '$lib/i18n';
 
 	interface FileItem {
@@ -25,6 +27,11 @@
 		/** Évènement : pose la photo courante comme couverture (☆) ; coverName = couverture actuelle. */
 		onSetCover?: (name: string) => void;
 		coverName?: string | null;
+		/** Ouvert depuis un évènement : son nom remplace le nom du fichier, ✕ devient « retour à l'évènement ». */
+		title?: string | null;
+		titleLang?: string;
+		/** Appelé à chaque média affiché. */
+		onIndexChange?: (name: string) => void;
 	}
 
 	let {
@@ -41,7 +48,10 @@
 		onPrevDay,
 		onNextDay,
 		onSetCover,
-		coverName = null
+		coverName = null,
+		title = null,
+		titleLang,
+		onIndexChange
 	}: Props = $props();
 
 	let currentIndex = $state(initialIndex);
@@ -70,6 +80,14 @@
 		loadUrl(i);
 		loadUrl(i + 1);
 		loadUrl(i - 1);
+	});
+
+	let stripEl = $state<HTMLElement>();
+	$effect(() => {
+		const name = items[currentIndex]?.name;
+		// Une vidéo quittée ne continue pas à jouer hors champ.
+		stripEl?.querySelectorAll('video').forEach((v) => v.pause());
+		if (name) untrack(() => onIndexChange?.(name));
 	});
 
 	function toggleBars() {
@@ -211,6 +229,9 @@
 	class="viewer-backdrop"
 	role="dialog"
 	aria-modal="true"
+	aria-label={title ?? currentItem?.name?.split('/').pop()}
+	tabindex="-1"
+	use:focusTrap
 	ontouchstart={onTouchStart}
 	ontouchmove={onTouchMove}
 	ontouchend={onTouchEnd}
@@ -218,8 +239,13 @@
 	<!-- Top bar -->
 	{#if barsVisible}
 		<div class="top-bar" transition:fly={{ y: -48, duration: 200 }}>
-			<button class="bar-btn" onclick={onClose} aria-label="Fermer"><X size={18} /></button>
-			<span class="filename">{currentItem?.name?.split('/').pop() ?? ''}</span>
+			{#if title}
+				<button class="bar-btn" onclick={onClose} aria-label="{T.backToEvent.fr} · {T.backToEvent.kh}"><ChevronLeft size={22} /></button>
+				<span class="filename event-title" lang={titleLang}>{title}</span>
+			{:else}
+				<button class="bar-btn" onclick={onClose} aria-label="Fermer"><X size={18} /></button>
+				<span class="filename">{currentItem?.name?.split('/').pop() ?? ''}</span>
+			{/if}
 			<div class="bar-actions">
 				{#if onSetCover}
 					<button class="bar-btn cover-btn" onclick={() => onSetCover(currentItem.name)} aria-pressed={coverName === currentItem?.name} aria-label="Couverture · រូបគម្រប" title="Couverture · រូបគម្រប"><Star size={20} fill={coverName === currentItem?.name ? 'currentColor' : 'none'} /></button>
@@ -235,7 +261,7 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="media-strip-wrapper" onclick={toggleBars}>
-		<div class="media-strip" style={stripStyle}>
+		<div class="media-strip" style={stripStyle} bind:this={stripEl}>
 			{#each items as item, i}
 				{@const url = urlCache[i] ?? null}
 				<div class="media-slide">
@@ -344,6 +370,20 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.top-bar .filename.event-title {
+		font-family: var(--font-display);
+		white-space: normal;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		line-height: 1.3;
+	}
+
+	.event-title:lang(km) {
+		line-height: var(--lh-kh);
 	}
 
 	.bar-actions {

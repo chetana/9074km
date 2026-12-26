@@ -331,6 +331,9 @@ pour les « faux » (à valider à la main, jamais appliquées).
 - Deep link : `/coffre?y=2026&m=02&d=22&f=photo.jpg`
 - Upload FAB : compress → signUpload → PUT S3 → saveMeta → invalidateListCache
 - Signed URLs : cache 1h, semaphore max 3 concurrent
+- **Diaporama d'évènement** : `components/Slideshow.svelte`, logique pure `lib/slideshow.ts` (photos puis vidéos,
+  3,5 s / durée vidéo + 0,8 s), musique WebAudio `lib/slideshow-music.ts` (coupée par défaut), `lib/overlay.ts`
+  (focus piégé, « retour » du téléphone ferme le plein écran). Captures : `docs/captures/`.
 - **Évènements** (lots 0-1, `design-proposals/coffre-events/PLAN.md`) : `/coffre?v=events[&e=id]`, tables Postgres
   `events`/`event_media` créées par `ensureCoffreSchema()` (`scripts/sql/001-events.sql`, idempotent, au 1er appel
   d'une route), routes `api/coffre/events/**`, validation pure `server/events-validate.ts`, nom traduit en

@@ -113,7 +113,17 @@ export const T = {
 	forThisDate: { fr: 'Pour cette date', kh: 'សម្រាប់កាលបរិច្ឆេទនេះ' },
 	video: { fr: 'Vidéo', kh: 'វីដេអូ' },
 	toClassify: { fr: 'à classer', kh: 'មិនទាន់រៀបចំ' },
-	allSorted: { fr: 'Tout est classé', kh: 'បានរៀបចំអស់ហើយ' }
+	allSorted: { fr: 'Tout est classé', kh: 'បានរៀបចំអស់ហើយ' },
+	slideshow: { fr: 'Diaporama', kh: 'បញ្ចាំងស្លាយ' },
+	slidePause: { fr: 'Pause', kh: 'ផ្អាក' },
+	slidePlay: { fr: 'Reprendre', kh: 'បន្ត' },
+	slidePrev: { fr: 'Précédent', kh: 'មុន' },
+	slideNext: { fr: 'Suivant', kh: 'បន្ទាប់' },
+	slideQuit: { fr: 'Quitter le diaporama', kh: 'ចាកចេញពីការបញ្ចាំងស្លាយ' },
+	slideMusic: { fr: 'Musique douce', kh: 'តន្ត្រីស្រទន់' },
+	slideEnd: { fr: 'Fin du souvenir', kh: 'ចប់អនុស្សាវរីយ៍' },
+	slideReplay: { fr: 'Revivre', kh: 'មើលម្តងទៀត' },
+	backToEvent: { fr: 'Retour à l’évènement', kh: 'ត្រឡប់ទៅព្រឹត្តិការណ៍' }
 } as const;
 
 export type TKey = keyof typeof T;
