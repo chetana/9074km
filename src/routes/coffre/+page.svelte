@@ -18,7 +18,7 @@
 	import ViewToggle from './components/ViewToggle.svelte';
 	import EventsGrid from './components/EventsGrid.svelte';
 	import EventView from './components/EventView.svelte';
-	import EventForm from './components/EventForm.svelte';
+	import EventForm from './components/EventFormLazy.svelte';
 	import Toasts from '$lib/Toasts.svelte';
 	import { readerLangFor } from '$lib/events-ui';
 	import type { EventDTO } from '$lib/events-types';

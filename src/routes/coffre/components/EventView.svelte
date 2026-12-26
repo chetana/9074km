@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { Ellipsis, MapPin, Pencil, Trash2, Image as ImageIcon, X, ArrowRightLeft, WifiOff, Images, Play } from 'lucide-svelte';
+	import { Ellipsis, MapPin, Pencil, Trash2, Image as ImageIcon, X, ArrowRightLeft, WifiOff, Images, Play, Sparkles } from 'lucide-svelte';
 	import BottomSheet from '$lib/BottomSheet.svelte';
 	import {
-		ogImageUrl, signDownload, previewUrl, fetchReactions, saveReactions
+		signDownload, previewUrl, fetchReactions, saveReactions
 	} from '$lib/api';
 	import { eventsStore } from '$lib/events.svelte';
 	import {
@@ -14,13 +14,15 @@
 	import { T } from '$lib/events-i18n';
 	import { toasts } from '$lib/toast.svelte';
 	import { Semaphore } from '$lib/semaphore';
-	import { displayNames, formatRange, groupPathsByDay, dayHeadingLong, colorStyle, type ReaderLang } from '$lib/events-ui';
+	import { displayNames, groupPathsByDay, colorStyle, fillT, type ReaderLang } from '$lib/events-ui';
+	import { pickHeroPhotos, mediaCounts, videoTotalSeconds, formatDuration, dayChip, dayTitle, heroDate, randomPhoto } from '$lib/event-hero';
+	import { loadDurations } from '$lib/video-durations';
+	import HeroPhotos from './HeroPhotos.svelte';
 	import FileTile from './FileTile.svelte';
 	import FileViewer from './FileViewer.svelte';
 	import EventPicker from './EventPicker.svelte';
-	import Slideshow from './Slideshow.svelte';
 	import { pushOverlayEntry } from '$lib/overlay';
-	import { slideOrder } from '$lib/slideshow';
+	import { slideOrder, isVideoPath } from '$lib/slideshow';
 
 	interface Props {
 		eventId: number;
@@ -229,7 +231,11 @@
 		viewerIndex = i;
 		openOverlay();
 	}
-	function openSlideshow() {
+	// Chargé à la demande (comme le mode tri) : il ne pèse rien tant qu'on ne le lance pas.
+	let Slideshow = $state<typeof import('./Slideshow.svelte').default | null>(null);
+	async function openSlideshow() {
+		try { Slideshow ??= (await import('./Slideshow.svelte')).default; } catch (e) { fail(e); return; }
+		if (slideshowOpen) return;
 		slideshowOpen = true;
 		openOverlay();
 	}
@@ -275,13 +281,97 @@
 
 	const flat = $derived(days.flatMap((d) => d.paths));
 	const names = $derived(ev ? displayNames(ev, readerLang) : null);
-	const range = $derived(ev ? formatRange(ev.dates.start, ev.dates.end) : null);
+	const range = $derived(ev ? heroDate(ev.dates.start, ev.dates.end) : null);
+
+	// --- En-tête vivant ---
+	const inReader = (l: { fr: string; kh: string }) => (readerLang === 'kh' ? l.kh : l.fr);
+	const readerHtmlLang = $derived(readerLang === 'kh' ? 'km' : 'fr');
+
+	// Notes = réactions des 7 derniers jours de l'évènement, lues une fois (un fichier par jour côté serveur).
+	let heroScores = $state<Record<string, number>>({});
+	let scored = false;
+	$effect(() => {
+		if (scored || days.length === 0 || visible.length <= 5) return;
+		scored = true;
+		const recent = days.slice(-7);
+		// Lecture à part du cache de la visionneuse : celui-ci doit rester frais au moment de réagir.
+		void Promise.allSettled(recent.map(async ({ date, paths: ps }) => {
+			const [y, m, d] = date.split('-');
+			const r = await fetchReactions(y, m, d);
+			return ps.map((p) => [p, Object.values(r[p.split('/')[3]] ?? []).length] as const).filter(([, n]) => n > 0);
+		})).then((results) => {
+			const scores = Object.fromEntries(results.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])));
+			heroScores = scores;
+		});
+	});
+	const heroPhotos = $derived(pickHeroPhotos(visible, ev?.cover ?? null, heroScores));
+
+	let durations = $state<Record<string, number>>({});
+	const videoKey = $derived(visible.filter(isVideoPath).join('|'));
+	$effect(() => {
+		if (!videoKey) return;
+		const ctl = new AbortController();
+		void loadDurations(videoKey.split('|'), getUrl, ctl.signal).then((d) => { if (!ctl.signal.aborted) durations = d; });
+		return () => ctl.abort();
+	});
+	const counts = $derived.by(() => {
+		const { photos, videos } = mediaCounts(visible);
+		const out: string[] = [];
+		if (photos || !videos) out.push(fillT(inReader(T.photosN), { n: photos }));
+		if (videos) out.push(fillT(inReader(T.videosN), { n: videos }));
+		const total = videoTotalSeconds(visible, durations);
+		if (total !== null) out.push(inReader(formatDuration(total)));
+		return out.join(' · ');
+	});
+
+	let lastRandom: string | null = null;
+	function surprise() {
+		const p = randomPhoto(flat, lastRandom);
+		if (!p) return;
+		lastRandom = p;
+		openViewer(flat.indexOf(p));
+	}
+
+	// --- Jours : chips collantes ---
+	let scroller = $state<HTMLElement>();
+	let chipBar = $state<HTMLElement>();
+	let activeDay = $state<string | null>(null);
+	let locked = false; // après un clic sur une chip, le défilement programmé ne change pas la chip active
+	const shownDay = $derived(days.some((d) => d.date === activeDay) ? activeDay : (days[0]?.date ?? null));
+
+	const sectionTop = (el: Element) => el.getBoundingClientRect().top - scroller!.getBoundingClientRect().top;
+
+	function onScroll() {
+		if (locked || !scroller || !chipBar) return;
+		const sections = [...scroller.querySelectorAll<HTMLElement>('section[data-day]')];
+		const line = chipBar.offsetHeight + 24;
+		let cur = sections[0];
+		for (const s of sections) if (sectionTop(s) <= line) cur = s;
+		if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) cur = sections[sections.length - 1];
+		activeDay = cur?.dataset.day ?? null;
+	}
+	const unlock = () => (locked = false);
+
+	function goToDay(date: string) {
+		const s = scroller?.querySelector(`section[data-day="${date}"]`);
+		if (!s || !scroller || !chipBar) return;
+		locked = true;
+		activeDay = date;
+		const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		scroller.scrollTo({ top: scroller.scrollTop + sectionTop(s) - chipBar.offsetHeight, behavior: smooth ? 'smooth' : 'auto' });
+	}
+
+	// La chip active reste visible dans la barre horizontale.
+	$effect(() => {
+		const chip = chipBar?.querySelector<HTMLElement>(`[data-chip="${shownDay}"]`);
+		if (chip && chipBar) chipBar.scrollTo({ left: chip.offsetLeft - (chipBar.clientWidth - chip.offsetWidth) / 2 });
+	});
 </script>
 
-<div class="event-view">
+<div class="event-view" bind:this={scroller} onscroll={onScroll} onwheel={unlock} ontouchstart={unlock} onpointerdown={unlock} onkeydown={unlock} role="presentation">
 	{#if ev && names && range}
 		<header class="hero" style={colorStyle(ev.color)}>
-			{#if ev.cover}<img src={ogImageUrl(ev.cover, 800)} alt="" />{/if}
+			<HeroPhotos photos={heroPhotos.length ? heroPhotos : ev.cover ? [ev.cover] : []} suspended={viewerIndex !== null || slideshowOpen || menuOpen} />
 			<span class="veil"></span>
 			<button class="round more" onclick={() => (menuOpen = true)} aria-label="{T.more.fr} · {T.more.kh}"><Ellipsis size={22} /></button>
 			<div class="hero-txt">
@@ -289,10 +379,15 @@
 				<h2 class="title" lang={names.primaryLang}>{names.primary}</h2>
 				{#if names.secondary}<p class="title2" lang={names.secondaryLang}>{names.secondary}</p>{/if}
 				<p class="meta">
-					<span lang={readerLang === 'kh' ? 'km' : 'fr'}>{readerLang === 'kh' ? range.kh : range.fr}</span>
+					<span lang={readerHtmlLang}>{inReader(range)}</span>
 					{#if ev.place}· <MapPin size={14} aria-hidden="true" /> {ev.place}{/if}
-					· <Images size={14} aria-hidden="true" /> {visible.length}
 				</p>
+				{#if visible.length > 0}
+					<p class="meta counts">
+						<Images size={14} aria-hidden="true" /> <span lang={readerHtmlLang}>{counts}</span>
+						{#if days.length > 1}<span class="badge" lang={readerHtmlLang}>{fillT(inReader(T.overDays), { n: days.length })}</span>{/if}
+					</p>
+				{/if}
 				{#if ev.namesPending}<p class="pending">{T.translating.fr} · <span lang="km">{T.translating.kh}</span></p>{/if}
 			</div>
 		</header>
@@ -310,6 +405,12 @@
 				<Play size={20} fill="currentColor" aria-hidden="true" />
 				<span>{T.slideshow.fr}</span><span class="kh" lang="km">{T.slideshow.kh}</span>
 			</button>
+			{#if heroPhotos.length > 0}
+				<button class="surprise" onclick={surprise} aria-label="{T.surprise.fr} · {T.surprise.kh}">
+					<Sparkles size={18} aria-hidden="true" />
+					<span class="s-txt"><span>{T.surprise.fr}</span><span class="kh" lang="km">{T.surprise.kh}</span></span>
+				</button>
+			{/if}
 		</div>
 	{/if}
 
@@ -348,10 +449,20 @@
 				<p class="kh hint" lang="km">{T.emptyEventHint.kh}</p>
 			</div>
 		{:else}
+			{#if days.length > 1 && !selectionMode}
+				<nav class="daychips" bind:this={chipBar} aria-label="{T.daysNav.fr} · {T.daysNav.kh}">
+					{#each days as d (d.date)}
+						{@const c = dayChip(d.date)}
+						<button class="chip" data-chip={d.date} aria-current={shownDay === d.date ? 'true' : undefined} onclick={() => goToDay(d.date)}>
+							<span>{c.fr} ({d.paths.length})</span><span class="kh" lang="km">{c.kh}</span>
+						</button>
+					{/each}
+				</nav>
+			{/if}
 			{#each days as d (d.date)}
-				{@const h = dayHeadingLong(d.date)}
-				<section>
-					<h3 class="day">{h.fr} · <span lang="km">{h.kh}</span> <span class="n">{d.paths.length}</span></h3>
+				{@const h = dayTitle(d.date)}
+				<section data-day={d.date}>
+					<h3 class="day"><span class="d-txt"><span>{h.fr}</span><span class="kh" lang="km">{h.kh}</span></span> <span class="n">{d.paths.length}</span></h3>
 					<div class="grid">
 						{#each d.paths as p (p)}
 							<div class="cell">
@@ -395,13 +506,13 @@
 			onNextDay={() => {}}
 		/>
 	{/if}
-	{#if slideshowOpen && ev && names && range}
+	{#if slideshowOpen && Slideshow && ev && names && range}
 		<Slideshow
 			paths={slideOrder(flat)}
 			title={names.primary}
 			titleLang={names.primaryLang}
-			date={readerLang === 'kh' ? range.kh : range.fr}
-			dateLang={readerLang === 'kh' ? 'km' : 'fr'}
+			date={inReader(range)}
+			dateLang={readerHtmlLang}
 			onGetUrl={getUrl}
 			onClose={closeOverlay}
 		/>
@@ -459,13 +570,13 @@
 		position: relative;
 		aspect-ratio: 16 / 9;
 		min-height: 11rem;
+		max-height: max(18rem, 55dvh);
 		flex-shrink: 0;
 		background: var(--ev-bg, var(--raised));
 		overflow: hidden;
 		border-radius: 0 0 var(--radius-xl) var(--radius-xl);
 	}
 	.hero.plain { aspect-ratio: auto; min-height: 4rem; }
-	.hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 	.veil { position: absolute; inset: 0; background: linear-gradient(to top, color-mix(in srgb, var(--bg) 96%, transparent) 30%, color-mix(in srgb, var(--bg) 30%, transparent)); }
 	.round {
 		position: absolute; top: var(--space-3); width: var(--btn-tap); height: var(--btn-tap);
@@ -484,7 +595,16 @@
 	.meta { font-size: var(--fs-md); color: var(--text-secondary); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 	.pending { font-size: var(--fs-md); color: var(--gold-text); }
 	.pending span { font-size: 1rem; }
-	.playbar { display: flex; justify-content: center; padding: var(--space-3) var(--space-4) 0; }
+	.counts span:lang(km) { font-size: 1rem; }
+	.badge { padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--ev-bg, var(--raised)); color: var(--ev-fg, var(--text)); font-weight: 600; }
+	.playbar { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
+	.surprise { min-height: 3rem; display: inline-flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--surface); border: 1px solid var(--border); color: var(--text); box-shadow: var(--shadow-sm); font-weight: 600; font-size: var(--fs-md); }
+	.s-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
+	.s-txt .kh { font-size: var(--fs-base); line-height: var(--lh-kh); }
+	.daychips { position: sticky; top: 0; z-index: 3; display: flex; gap: var(--space-2); overflow-x: auto; flex-shrink: 0; padding: var(--space-2) var(--space-3); background: color-mix(in srgb, var(--bg) 94%, transparent); scrollbar-width: none; }
+	.chip { flex-shrink: 0; min-height: var(--btn-tap); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px var(--space-4); border-radius: var(--radius-full); background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: var(--fs-md); line-height: 1.2; }
+	.chip .kh { font-size: var(--fs-base); line-height: var(--lh-kh); }
+	.chip[aria-current] { background: var(--accent); border-color: var(--accent-deep); color: var(--on-accent); font-weight: 600; }
 	.play { min-height: 3rem; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-6); border-radius: var(--radius-full); background: linear-gradient(150deg, var(--accent), var(--accent-warm)); color: var(--on-accent); box-shadow: var(--shadow-accent); font-weight: 600; font-size: var(--fs-lg); }
 	.play .kh { font-size: var(--fs-lg); line-height: var(--lh-kh); }
 	.banner { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) var(--space-4) 0; padding: var(--space-2) var(--space-3); background: var(--peach); color: var(--peach-text); border-radius: var(--radius-md); font-size: var(--fs-md); }
@@ -498,8 +618,9 @@
 	.act.ghost { background: none; color: var(--text-secondary); }
 	.act:disabled { opacity: 0.45; }
 	.body { padding: var(--space-3) var(--space-1) 0; display: flex; flex-direction: column; gap: var(--space-4); }
-	.day { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 600; padding: 0 var(--space-3) var(--space-2); display: flex; align-items: baseline; gap: var(--space-1); }
-	.day span[lang='km'] { font-size: var(--fs-xl); }
+	.day { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 600; margin: 0 var(--space-2) var(--space-2); padding: var(--space-2) var(--space-3); display: flex; align-items: center; gap: var(--space-2); background: var(--surface-2); border-left: 4px solid var(--accent); border-radius: var(--radius-md); }
+	.d-txt { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+	.day span[lang='km'] { font-size: var(--fs-xl); font-weight: 400; color: var(--text-secondary); line-height: var(--lh-kh); }
 	.day .n { margin-left: auto; font-size: var(--fs-md); color: var(--muted-text); font-weight: 400; font-family: Inter, sans-serif; }
 	.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-1); }
 	.cell { aspect-ratio: 1; min-width: 0; }

@@ -9,7 +9,7 @@
 	import { toasts } from '$lib/toast.svelte';
 	import { T } from '$lib/events-i18n';
 	import type { EventDTO } from '$lib/events-types';
-	import EventForm from './EventForm.svelte';
+	import EventForm from './EventFormLazy.svelte';
 	import { loadExif, planUploadDates, countsLabel, type ExifMap, type UploadPlan, type DateGroup } from '$lib/upload-exif';
 	import { formatRange } from '$lib/events-ui';
 	import { U } from '$lib/upload-i18n';

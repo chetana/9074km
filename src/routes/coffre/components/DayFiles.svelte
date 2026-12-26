@@ -37,7 +37,7 @@
 	import FabUpload from './FabUpload.svelte';
 	import FileViewer from './FileViewer.svelte';
 	import EventPicker from './EventPicker.svelte';
-	import EventForm from './EventForm.svelte';
+	import EventForm from './EventFormLazy.svelte';
 	import { userStore } from '$lib/auth';
 	import { fetchForDate, addEventMedia, removeEventMedia, EventApiError } from '$lib/events-api';
 	import { eventsStore } from '$lib/events.svelte';

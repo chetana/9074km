@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Search, Plus, WifiOff, CalendarHeart, MapPin, Images, Ellipsis, Download, Languages, GalleryHorizontal, LayoutGrid, CalendarDays, ChevronDown, Check, X } from 'lucide-svelte';
+	import { Search, Plus, WifiOff, CalendarHeart, MapPin, Images, Ellipsis, Download, Languages, GalleryHorizontal, LayoutGrid, CalendarDays, ChevronDown, Check, X, Shuffle } from 'lucide-svelte';
 	import BottomSheet from '$lib/BottomSheet.svelte';
 	import { toasts } from '$lib/toast.svelte';
 	import { ogImageUrl } from '$lib/api';
@@ -60,6 +60,13 @@
 			const limited = e instanceof EventApiError && e.status === 429;
 			toasts.push(limited ? { message: T.exportLimit.fr, messageKh: T.exportLimit.kh } : { message: T.genericError.fr, messageKh: T.genericError.kh });
 		}
+	}
+
+	// « Au hasard » : ouvre un évènement qui contient des photos (parmi ceux affichés).
+	function openRandom() {
+		menuOpen = false;
+		const pool = shown.filter((e) => e.count > 0);
+		if (pool.length) onOpen(pool[Math.floor(Math.random() * pool.length)].id);
 	}
 
 	let query = $state('');
@@ -251,6 +258,7 @@
 {/if}
 
 <BottomSheet open={menuOpen} onclose={() => (menuOpen = false)}>
+	<button class="mi" onclick={openRandom} disabled={!shown.some((e) => e.count > 0)}><Shuffle size={20} /><span class="mi-txt"><span>{T.atRandom.fr}</span><span class="kh" lang="km">{T.atRandom.kh}</span></span></button>
 	<button class="mi" onclick={doExport}><Download size={20} /><span class="mi-txt"><span>{T.exportAction.fr}</span><span class="kh" lang="km">{T.exportAction.kh}</span></span></button>
 </BottomSheet>
 

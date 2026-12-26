@@ -194,11 +194,12 @@ export function validateEventForm(f: { name: string; dateStart: string; dateEnd:
 	return null;
 }
 
-/** Remplit {n} {d} {x} {r} {t} d'un libellé ; le français accorde « photo(s) » et « ajoutée(s) » avec n. */
+/** Remplit {n} {d} {x} {r} {t} d'un libellé ; le français accorde « photo(s) », « vidéo(s) » et « ajoutée(s) » avec n. */
 export function fillT(label: string, vars: Record<string, string | number>): string {
 	const n = typeof vars.n === 'number' ? vars.n : Number(vars.n ?? 0);
 	return label
 		.replace('photo(s)', n > 1 ? 'photos' : 'photo')
+		.replace('vidéo(s)', n > 1 ? 'vidéos' : 'vidéo')
 		.replace('ajoutée(s)', n > 1 ? 'ajoutées' : 'ajoutée')
 		.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }
