@@ -334,6 +334,7 @@ pour les « faux » (à valider à la main, jamais appliquées).
 - **Diaporama d'évènement** : `components/Slideshow.svelte`, logique pure `lib/slideshow.ts` (photos puis vidéos,
   3,5 s / durée vidéo + 0,8 s), musique WebAudio `lib/slideshow-music.ts` (coupée par défaut), `lib/overlay.ts`
   (focus piégé, « retour » du téléphone ferme le plein écran). Captures : `docs/captures/`.
+- **Recherche et filtres** (item 831) : `GET /api/coffre/search` (évènements : noms FR/EN/KH, lieu, date ; médias : date et nom de fichier, table `media` + pièces d'évènement ; les `note.txt` S3 ne sont pas cherchées), parseur de dates pur `lib/coffre-search.ts`, panneau `SearchPanel` chargé à la demande (bouton loupe ou « / »). Filtres Tout/Photos/Vidéos et tri dans `EventView` : barre masquée en mode sélection ; le diaporama suit le type filtré, pas le tri.
 - **En-tête d'évènement** : `HeroPhotos.svelte` + logique pure `lib/event-hero.ts` (5 photos max : couverture, réactions, récence), chips de jours collantes dans `EventView`, « Souvenir aléatoire ». Durées vidéo non stockées : lues côté navigateur (`lib/video-durations.ts`, cache local, affichées seulement si toutes connues). Diaporama et formulaire d'évènement chargés à la demande (budget bundle).
 - **Évènements** (lots 0-1, `design-proposals/coffre-events/PLAN.md`) : `/coffre?v=events[&e=id]`, tables Postgres
   `events`/`event_media` créées par `ensureCoffreSchema()` (`scripts/sql/001-events.sql`, idempotent, au 1er appel

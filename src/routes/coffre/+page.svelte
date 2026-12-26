@@ -11,7 +11,7 @@
 	import DayList from './components/DayList.svelte';
 	import DayFiles from './components/DayFiles.svelte';
 	import Breadcrumb from './components/Breadcrumb.svelte';
-	import { Sparkles, Inbox, CalendarDays, Film, LockKeyhole } from 'lucide-svelte';
+	import { Sparkles, Inbox, CalendarDays, Film, LockKeyhole, Search } from 'lucide-svelte';
 	import { suggestionBar } from '$lib/suggestion-bar.svelte';
 	import { T as EV } from '$lib/events-i18n';
 	import FabUpload from './components/FabUpload.svelte';
@@ -41,6 +41,37 @@
 		}
 	});
 	const readerLang = $derived(readerLangFor($userStore?.name));
+
+	// Recherche globale : panneau par-dessus la vue courante (qui reste montée), une entrée d'historique à elle.
+	// Chargée à la demande, comme les cadeaux (budget du bundle initial).
+	let searchOpen = $state(false);
+	let search = $state<{ q: string; kind: 'all' | 'image' | 'video'; sort: 'asc' | 'desc'; all: boolean }>({ q: '', kind: 'all', sort: 'desc', all: false });
+	let SearchComp = $state<typeof import('./components/SearchPanel.svelte').default | null>(null);
+	$effect(() => {
+		if (searchOpen && !SearchComp) void import('./components/SearchPanel.svelte').then((m) => { SearchComp = m.default; });
+	});
+	function openSearch() {
+		if (searchOpen) return;
+		search = { q: '', kind: 'all', sort: 'desc', all: false };
+		searchOpen = true;
+		history.pushState({ year, month, day, view, eventId, search: true }, '');
+	}
+	const closeSearch = () => history.back();
+	function openEventFromSearch(id: number) { searchOpen = false; view = 'events'; eventId = id; pushState(); }
+	function openDayFromSearch(date: string) {
+		searchOpen = false;
+		[year, month, day] = date.split('-');
+		view = 'dates'; eventId = null; initialFile = null;
+		pushState();
+	}
+	// « / » ouvre la recherche (hors champ de saisie et hors fenêtre modale).
+	function onSlash(e: KeyboardEvent) {
+		if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || !$userStore || searchOpen) return;
+		if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+		if (document.querySelector('[aria-modal="true"]')) return;
+		e.preventDefault();
+		openSearch();
+	}
 
 	// Fiche évènement (création / édition) hébergée ici pour la vue Évènements.
 	let formOpen = $state(false);
@@ -129,6 +160,7 @@
 
 	// Re-toucher « Coffre » dans le dock : retour à l'accueil de la vue courante (liste des années ou des évènements).
 	function goHome() {
+		searchOpen = false;
 		year = null; month = null; day = null; initialFile = null; dayFileCount = null; eventId = null; pushState();
 		document.querySelector('.list-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
 	}
@@ -150,8 +182,9 @@
 			day = s.day ?? null;
 			view = s.view === 'events' ? 'events' : s.view === 'gifts' ? 'gifts' : 'dates';
 			eventId = typeof s.eventId === 'number' ? s.eventId : null;
+			searchOpen = s.search === true;
 		} else {
-			year = null; month = null; day = null; view = 'dates'; eventId = null;
+			year = null; month = null; day = null; view = 'dates'; eventId = null; searchOpen = false;
 		}
 		// Sans ça, le prochain vrai changement de vue (ex. ouvrir un évènement) n'ajoutait aucune entrée d'historique.
 		void tick().then(() => { skipPush = false; });
@@ -216,6 +249,7 @@
 	onMount(() => {
 		window.addEventListener('popstate', onPopState);
 		window.addEventListener('coffre:home', goHome);
+		window.addEventListener('keydown', onSlash);
 		// Initialiser l'état history après que le deep link ait été appliqué
 		// (le $effect du deep link tourne avant onMount)
 		history.replaceState({ year, month, day, view, eventId }, '');
@@ -224,6 +258,7 @@
 	onDestroy(() => {
 		window.removeEventListener('popstate', onPopState);
 		window.removeEventListener('coffre:home', goHome);
+		window.removeEventListener('keydown', onSlash);
 	});
 </script>
 
@@ -290,6 +325,8 @@
 			</div>
 		{/if}
 	{:else}
+		<!-- La vue reste montée sous la recherche (défilement et filtres conservés), mais inerte. -->
+		<div class="under" inert={searchOpen}>
 		<!-- Header -->
 		<header class="header glass">
 			<Breadcrumb
@@ -311,6 +348,11 @@
 				</button>
 			{/if}
 			<div class="header-actions">
+				{#if view !== 'gifts'}
+					<button class="icon-btn" type="button" onclick={openSearch} title="{EV.searchCoffre.fr} · {EV.searchCoffre.kh} ( / )" aria-label="{EV.searchCoffre.fr} · {EV.searchCoffre.kh}" aria-keyshortcuts="/">
+						<Search size={20} strokeWidth={1.9} aria-hidden="true" />
+					</button>
+				{/if}
 				{#if day !== null}
 					<a href="/fiancailles?y={year}&m={month}&d={day}" class="icon-btn" title="Galerie PS3 · រូបថត" aria-label="Galerie PS3 · រូបថត">
 						<Film size={20} strokeWidth={1.9} aria-hidden="true" />
@@ -396,6 +438,12 @@
 			{/if}
 		</div>
 
+		</div>
+
+		{#if searchOpen && SearchComp}
+			<SearchComp bind:search {readerLang} onClose={closeSearch} onOpenEvent={openEventFromSearch} onOpenDay={openDayFromSearch} />
+		{/if}
+
 		<EventForm open={formOpen} event={formEvent} initial={formInitial} onclose={() => (formOpen = false)} onSaved={onFormSaved} />
 		<Toasts />
 	{/if}
@@ -406,7 +454,18 @@
 		display: flex;
 		flex-direction: column;
 		height: 100%;
+		position: relative;
 	}
+
+	.under {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+
+	/* Recherche ouverte : on enferme les éléments flottants de la vue couverte (bouton « + ») sous le panneau. */
+	.under[inert] { position: relative; z-index: 0; }
 
 	/* Preview publique (lien partagé, non connecté) */
 	.preview-page {

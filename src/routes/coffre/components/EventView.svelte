@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
 	import { Ellipsis, MapPin, Pencil, Trash2, Image as ImageIcon, X, ArrowRightLeft, WifiOff, Images, Play, Sparkles } from 'lucide-svelte';
 	import BottomSheet from '$lib/BottomSheet.svelte';
-	import {
-		signDownload, previewUrl, fetchReactions, saveReactions
-	} from '$lib/api';
+	import { fetchReactions } from '$lib/api';
+	import { createMediaViewer } from '$lib/media-viewer.svelte';
+	import { filterMedia, mediaKindCounts, type MediaKindFilter, type SortOrder } from '$lib/coffre-search';
 	import { eventsStore } from '$lib/events.svelte';
 	import {
 		fetchEventMedia, cachedEventMedia, removeEventMedia, addEventMedia, patchEvent, deleteEvent, EventApiError, fetchDatesMediaCount, attachDatesMedia
@@ -13,7 +12,6 @@
 	import type { EventDTO } from '$lib/events-types';
 	import { T } from '$lib/events-i18n';
 	import { toasts } from '$lib/toast.svelte';
-	import { Semaphore } from '$lib/semaphore';
 	import { displayNames, groupPathsByDay, colorStyle, fillT, type ReaderLang } from '$lib/events-ui';
 	import { pickHeroPhotos, mediaCounts, videoTotalSeconds, formatDuration, dayChip, dayTitle, heroDate, randomPhoto } from '$lib/event-hero';
 	import { loadDurations } from '$lib/video-durations';
@@ -49,18 +47,25 @@
 	let viewerIndex = $state<number | null>(null);
 
 	const visible = $derived(paths.filter((p) => !hidden.has(p)));
-	const days = $derived(groupPathsByDay(visible));
+	const allDays = $derived(groupPathsByDay(visible)); // en-tête : l'évènement entier
+
+	// Filtres locaux (grille, visionneuse, diaporama). La barre disparaît pendant une sélection : on ne peut donc
+	// jamais avoir de photo sélectionnée mais cachée par un filtre.
+	let kindFilter = $state<MediaKindFilter>('all');
+	let sortOrder = $state<SortOrder>('asc');
+	const kindCounts = $derived(mediaKindCounts(visible));
+	const activeKind = $derived<MediaKindFilter>(kindCounts[kindFilter] > 0 ? kindFilter : 'all');
+	const days = $derived.by(() => {
+		const out = groupPathsByDay(filterMedia(visible, activeKind, 'asc'));
+		return sortOrder === 'asc' ? out : out.reverse().map((d) => ({ date: d.date, paths: d.paths.reverse() }));
+	});
+	const kindTabs = [{ id: 'all', label: T.filterAll }, { id: 'image', label: T.filterPhotos }, { id: 'video', label: T.filterVideos }] as const;
+	const sortTabs = [{ id: 'desc', label: T.newest }, { id: 'asc', label: T.oldest }] as const;
 	const selectionMode = $derived(selected.size > 0 || coverPick);
 
-	const urlSemaphore = new Semaphore(3);
-	const urlCache = new SvelteMap<string, string>();
-	async function getUrl(name: string) {
-		const c = urlCache.get(name);
-		if (c) return c;
-		const u = await urlSemaphore.run(() => signDownload(name));
-		urlCache.set(name, u);
-		return u;
-	}
+	const media = createMediaViewer((e) => fail(e));
+	const urlCache = media.urls;
+	const getUrl = media.getUrl;
 
 	// Les vignettes de vidéos ont besoin de l'URL signée ; les images passent par og-image.
 	$effect(() => {
@@ -207,12 +212,6 @@
 		});
 	}
 
-	// --- Viewer : réactions ---
-	let dayReactions = $state<Record<string, Record<string, string[]>>>({});
-	// Réactions du seul jour affiché : deux jours peuvent avoir des fichiers de même nom.
-	let shownPath = $state<string | null>(null);
-	const viewerReactions = $derived(shownPath ? (dayReactions[shownPath.split('/').slice(0, 3).join('-')] ?? {}) : {});
-
 	// Plein écran (visionneuse ou diaporama) : une entrée d'historique, « retour » revient à l'évènement.
 	let slideshowOpen = $state(false);
 	let overlay: ReturnType<typeof pushOverlayEntry> | null = null;
@@ -240,45 +239,6 @@
 		openOverlay();
 	}
 
-	// Réactions du jour affiché, chargées à la demande : sans elles, réagir écraserait celles du serveur.
-	const reactionLoads = new Map<string, Promise<void>>();
-	function ensureReactions(path: string) {
-		const [y, m, d] = path.split('/');
-		const key = `${y}-${m}-${d}`;
-		let load = reactionLoads.get(key);
-		if (!load) {
-			load = fetchReactions(y, m, d).then(
-				(r) => { dayReactions = { ...dayReactions, [key]: r }; },
-				() => { reactionLoads.delete(key); throw new Error('reactions'); }
-			);
-			reactionLoads.set(key, load);
-		}
-		return load;
-	}
-
-	async function toggleReaction(path: string, emoji: string) {
-		const [y, m, d, file] = path.split('/');
-		const key = `${y}-${m}-${d}`;
-		try { await ensureReactions(path); } catch (e) { fail(e); return; }
-		const cur = dayReactions[key] ?? {};
-		// La visionneuse passe le chemin complet ; la clé stockée est le nom du fichier.
-		const list = cur[file] ?? [];
-		const next = { ...cur, [file]: list.includes(emoji) ? list.filter((e) => e !== emoji) : [...list, emoji] };
-		dayReactions = { ...dayReactions, [key]: next };
-		try { await saveReactions(y, m, d, next); } catch { /* le prochain rechargement rétablit l'état serveur */ }
-	}
-
-	function shareLink(path: string) {
-		const [y, m, d, f] = path.split('/');
-		const url = previewUrl(y, m, d, f);
-		if (navigator.share) void navigator.share({ url }).catch(() => {});
-		else navigator.clipboard.writeText(url).catch(() => {});
-	}
-	function copyLink(path: string) {
-		const [y, m, d, f] = path.split('/');
-		navigator.clipboard.writeText(previewUrl(y, m, d, f)).catch(() => {});
-	}
-
 	const flat = $derived(days.flatMap((d) => d.paths));
 	const names = $derived(ev ? displayNames(ev, readerLang) : null);
 	const range = $derived(ev ? heroDate(ev.dates.start, ev.dates.end) : null);
@@ -291,9 +251,9 @@
 	let heroScores = $state<Record<string, number>>({});
 	let scored = false;
 	$effect(() => {
-		if (scored || days.length === 0 || visible.length <= 5) return;
+		if (scored || allDays.length === 0 || visible.length <= 5) return;
 		scored = true;
-		const recent = days.slice(-7);
+		const recent = allDays.slice(-7);
 		// Lecture à part du cache de la visionneuse : celui-ci doit rester frais au moment de réagir.
 		void Promise.allSettled(recent.map(async ({ date, paths: ps }) => {
 			const [y, m, d] = date.split('-');
@@ -385,7 +345,7 @@
 				{#if visible.length > 0}
 					<p class="meta counts">
 						<Images size={14} aria-hidden="true" /> <span lang={readerHtmlLang}>{counts}</span>
-						{#if days.length > 1}<span class="badge" lang={readerHtmlLang}>{fillT(inReader(T.overDays), { n: days.length })}</span>{/if}
+						{#if allDays.length > 1}<span class="badge" lang={readerHtmlLang}>{fillT(inReader(T.overDays), { n: allDays.length })}</span>{/if}
 					</p>
 				{/if}
 				{#if ev.namesPending}<p class="pending">{T.translating.fr} · <span lang="km">{T.translating.kh}</span></p>{/if}
@@ -405,7 +365,7 @@
 				<Play size={20} fill="currentColor" aria-hidden="true" />
 				<span>{T.slideshow.fr}</span><span class="kh" lang="km">{T.slideshow.kh}</span>
 			</button>
-			{#if heroPhotos.length > 0}
+			{#if heroPhotos.length > 0 && activeKind !== 'video'}
 				<button class="surprise" onclick={surprise} aria-label="{T.surprise.fr} · {T.surprise.kh}">
 					<Sparkles size={18} aria-hidden="true" />
 					<span class="s-txt"><span>{T.surprise.fr}</span><span class="kh" lang="km">{T.surprise.kh}</span></span>
@@ -429,6 +389,25 @@
 					<button class="act" disabled={selected.size !== 1} onclick={() => { const [p] = [...selected]; void setCover(p); }}><ImageIcon size={20} /><span>{T.cover.fr}</span><span class="kh" lang="km">{T.cover.kh}</span></button>
 				{/if}
 				<button class="act ghost" onclick={clearSelection}><span>{T.cancel.fr}</span><span class="kh" lang="km">{T.cancel.kh}</span></button>
+			</div>
+		</div>
+	{/if}
+
+	{#if ev && visible.length > 0 && !selectionMode}
+		<div class="filters">
+			<div class="segs" role="group" aria-label="{T.filterType.fr} · {T.filterType.kh}">
+				{#each kindTabs as t (t.id)}
+					<button class="fseg" aria-pressed={activeKind === t.id} disabled={kindCounts[t.id] === 0} onclick={() => (kindFilter = t.id)}>
+						<span>{t.label.fr} <span class="n">{kindCounts[t.id]}</span></span><span class="kh" lang="km">{t.label.kh}</span>
+					</button>
+				{/each}
+			</div>
+			<div class="segs" role="group" aria-label="{T.sortLabel.fr} · {T.sortLabel.kh}">
+				{#each sortTabs as t (t.id)}
+					<button class="fseg" aria-pressed={sortOrder === t.id} onclick={() => (sortOrder = t.id)}>
+						<span>{t.label.fr}</span><span class="kh" lang="km">{t.label.kh}</span>
+					</button>
+				{/each}
 			</div>
 		</div>
 	{/if}
@@ -489,17 +468,17 @@
 		<FileViewer
 			items={flat.map((p) => ({ name: p, signedUrl: urlCache.get(p) ?? null }))}
 			initialIndex={viewerIndex}
-			reactions={viewerReactions}
+			reactions={media.reactions}
 			hasPrevDay={false}
 			hasNextDay={false}
 			onClose={closeOverlay}
 			title={names?.primary ?? null}
 			titleLang={names?.primaryLang}
-			onIndexChange={(p) => { shownPath = p; void ensureReactions(p).catch(() => {}); }}
-			onReactionToggle={toggleReaction}
+			onIndexChange={media.onIndexChange}
+			onReactionToggle={media.toggleReaction}
 			onGetUrl={getUrl}
-			onShare={shareLink}
-			onCopyLink={copyLink}
+			onShare={media.share}
+			onCopyLink={media.copyLink}
 			onSetCover={(p) => void setCover(p)}
 			coverName={ev?.cover ?? null}
 			onPrevDay={() => {}}
@@ -601,6 +580,14 @@
 	.surprise { min-height: 3rem; display: inline-flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--surface); border: 1px solid var(--border); color: var(--text); box-shadow: var(--shadow-sm); font-weight: 600; font-size: var(--fs-md); }
 	.s-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
 	.s-txt .kh { font-size: var(--fs-base); line-height: var(--lh-kh); }
+	.filters { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); padding: var(--space-3) var(--space-3) 0; }
+	.segs { display: flex; gap: 2px; padding: 3px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-full); }
+	.fseg { min-height: var(--btn-tap); min-width: var(--btn-tap); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px var(--space-3); border-radius: var(--radius-full); color: var(--text-secondary); font-size: var(--fs-md); line-height: 1.2; }
+	.fseg .kh { font-size: var(--fs-base); line-height: var(--lh-kh); }
+	.fseg .n { font-variant-numeric: tabular-nums; }
+	.fseg[aria-pressed='true'] { background: var(--raised); color: var(--text); font-weight: 600; }
+	.fseg:disabled { opacity: 0.45; }
+	.fseg:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 	.daychips { position: sticky; top: 0; z-index: 3; display: flex; gap: var(--space-2); overflow-x: auto; flex-shrink: 0; padding: var(--space-2) var(--space-3); background: color-mix(in srgb, var(--bg) 94%, transparent); scrollbar-width: none; }
 	.chip { flex-shrink: 0; min-height: var(--btn-tap); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px var(--space-4); border-radius: var(--radius-full); background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: var(--fs-md); line-height: 1.2; }
 	.chip .kh { font-size: var(--fs-base); line-height: var(--lh-kh); }

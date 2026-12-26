@@ -131,7 +131,15 @@ export const T = {
 	slideMusic: { fr: 'Musique douce', kh: 'តន្ត្រីស្រទន់' },
 	slideEnd: { fr: 'Fin du souvenir', kh: 'ចប់អនុស្សាវរីយ៍' },
 	slideReplay: { fr: 'Revivre', kh: 'មើលម្តងទៀត' },
-	backToEvent: { fr: 'Retour à l’évènement', kh: 'ត្រឡប់ទៅព្រឹត្តិការណ៍' }
+	backToEvent: { fr: 'Retour à l’évènement', kh: 'ត្រឡប់ទៅព្រឹត្តិការណ៍' },
+	filterAll: { fr: 'Tout', kh: 'ទាំងអស់' },
+	filterPhotos: { fr: 'Photos', kh: 'រូបថត' },
+	filterVideos: { fr: 'Vidéos', kh: 'វីដេអូ' },
+	newest: { fr: 'Plus récent', kh: 'ថ្មីបំផុត' },
+	oldest: { fr: 'Plus ancien', kh: 'ចាស់បំផុត' },
+	filterType: { fr: 'Type de média', kh: 'ប្រភេទមេឌៀ' },
+	sortLabel: { fr: 'Trier', kh: 'តម្រៀប' },
+	searchCoffre: { fr: 'Rechercher dans le coffre', kh: 'ស្វែងរកក្នុងប្រអប់' }
 } as const;
 
 export type TKey = keyof typeof T;
