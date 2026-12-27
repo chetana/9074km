@@ -67,6 +67,7 @@ export async function mockCoffre(page: Page, o: CoffreMockOptions = {}) {
 	await page.route('**/api/coffre/events/suggestions', (r) => json(r, { suggestions: o.suggestions ?? [] }))
 	await page.route('**/api/coffre/events/export', (r) => { rec(r); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-disposition': 'attachment; filename="evenements-coffre-2026-10-20.json"' }, body: JSON.stringify({ format: 'coffre-evenements', formatVersion: 1, count: events.length, events: events.map((e) => ({ id: e.id, names: e.names, photos: [] })) }) }) })
 	await page.route(/\/api\/coffre\/events\/\d+\/summary/, (r) => json(r, { summary: { fr: 'Un week-end à Lyon sur 3 jours, avec des photos et une vidéo.', kh: 'ចុងសប្តាហ៍នៅលីយ៉ុង មានរូបភាព និងវីដេអូ។', source: 'template' }, pending: false }))
+	await page.route(/\/api\/coffre\/events\/\d+\/suggestions/, (r) => json(r, { total: 0, photos: 0, videos: 0, paths: [], days: [] }))
 	await page.route(/\/api\/coffre\/events\/\d+\/dates-media/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0 }) }))
 	await page.route(/\/api\/coffre\/events\/\d+\/media/, (r) => {
 		rec(r)

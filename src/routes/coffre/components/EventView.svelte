@@ -85,11 +85,11 @@
 		}
 	}
 
-	// Résumé « en un coup d'œil » : chargé à la demande, absent si le chunk ne vient pas.
-	let Summary = $state<typeof import('./EventSummary.svelte').default | null>(null);
+	// Cartes (médias à rattacher, résumé) : chargées à la demande, absentes si le chunk ne vient pas.
+	let Cards = $state<typeof import('./EventCards.svelte').default | null>(null);
 
 	onMount(() => {
-		void import('./EventSummary.svelte').then((m) => (Summary = m.default), () => {});
+		void import('./EventCards.svelte').then((m) => (Cards = m.default), () => {});
 		void loadViewer();
 		const c = cachedEventMedia(eventId);
 		if (c) paths = c;
@@ -400,8 +400,8 @@
 		</div>
 	{/if}
 
-	{#if ev && visible.length > 0 && !loading && Summary}
-		{#key `${ev.version}:${visible.length}`}<Summary {eventId} />{/key}
+	{#if ev && Cards}
+		<Cards {eventId} version={ev.version} count={visible.length} {loading} {readerLang} onAdded={loadMedia} />
 	{/if}
 
 	{#if ev && visible.length > 0}

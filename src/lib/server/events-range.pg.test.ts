@@ -8,7 +8,7 @@ vi.mock('$env/dynamic/private', () => ({ env: { DATABASE_URL: process.env.TEST_P
 import { getDB } from './db'
 import { sql } from 'drizzle-orm'
 import { ensureCoffreSchema } from './coffre-db'
-import { createEvent, softDeleteEvent, listEventMedia, countUnattachedInRange, attachUnattachedInRange } from './events-store'
+import { createEvent, softDeleteEvent, listEventMedia, countUnattachedInRange, attachUnattachedInRange, eventCandidates, addEventMedia } from './events-store'
 
 const names = { fr: 'x', en: 'x', kh: 'x', srcLang: 'fr' as const, pending: false }
 const input = (start: string, end: string) => ({ name: 'Voyage', nameLang: null, dateStart: start, dateEnd: end, place: null, emoji: null, color: 'accent' as const, autoAttach: true, mediaPaths: [] as string[] })
@@ -51,5 +51,29 @@ describe.skipIf(!isLocal)('rattacher les photos des dates (Postgres local jetabl
 	it('évènement inconnu ou supprimé : null / false', async () => {
 		expect(await countUnattachedInRange(999999)).toBeNull()
 		expect(await attachUnattachedInRange(999999, uid)).toBe(false)
+	})
+
+	it('suggestion : mêmes jours + veille proche en GPS, jamais un média d\'un autre évènement ni supprimé ; vide après ajout', async () => {
+		await db().execute(sql`TRUNCATE event_media, events, media RESTART IDENTITY CASCADE`)
+		const target = await createEvent(uid, { ...input('2026-12-26', '2026-12-27'), place: 'Paris' }, names, '2026-12-28')
+		const other = await createEvent(uid, input('2026-12-26', '2026-12-26'), names, '2026-12-28')
+		const gps = (day: string, n: string, lat: number) => db().execute(sql`UPDATE media SET lat = ${lat}, lng = 2.35 WHERE path = ${path(day, n)}`)
+		for (const [d, n] of [['2026-12-26', 'deja'], ['2026-12-26', 'libre'], ['2026-12-27', 'libre2'], ['2026-12-26', 'ailleurs'], ['2026-12-25', 'pres'], ['2026-12-25', 'loin'], ['2026-12-28', 'sansgps'], ['2026-12-24', 'trop-tot']]) await addMedia(d, n)
+		await addMedia('2026-12-26', 'supprimee', true)
+		await gps('2026-12-26', 'deja', 48.85)
+		await gps('2026-12-25', 'pres', 48.86)
+		await gps('2026-12-25', 'loin', 49.2)
+		await gps('2026-12-24', 'trop-tot', 48.85)
+		await addEventMedia(target.id, uid, [path('2026-12-26', 'deja')], 'keep')
+		await addEventMedia(other.id, uid, [path('2026-12-26', 'ailleurs')], 'keep')
+
+		const found = (await eventCandidates(target.id))!
+		expect(found.paths).toEqual([path('2026-12-25', 'pres'), path('2026-12-26', 'libre'), path('2026-12-27', 'libre2')])
+		expect(found.total).toBe(3)
+
+		await addEventMedia(target.id, uid, found.paths, 'keep')
+		expect((await eventCandidates(target.id))!.total).toBe(0)
+		expect(await listEventMedia(other.id)).toEqual([path('2026-12-26', 'ailleurs')])
+		expect(await eventCandidates(99999)).toBeNull()
 	})
 })

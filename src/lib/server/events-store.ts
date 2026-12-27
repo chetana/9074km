@@ -2,6 +2,8 @@ import { sql } from 'drizzle-orm'
 import { getDB } from './db'
 import type { CreateEventInput, NameLang, PatchEventInput } from './events-validate'
 import type { EventDTO } from '../events-types'
+import type { CandidatesDTO } from '../event-candidates'
+import { pickCandidates, type CandidateRow, type Point } from './event-candidates'
 
 export type { EventDTO }
 
@@ -183,10 +185,28 @@ export async function addEventMedia(id: number, userId: number, paths: string[],
   })
 }
 
-// Photos du coffre (media vivantes) dont le jour tombe dans les dates de l'évènement et qui ne sont dans AUCUN évènement vivant.
-const unattachedInRange = (id: number) => sql`SELECT m.path FROM media m JOIN events e ON e.id = ${id} AND e.deleted_at IS NULL
-  WHERE m.deleted_at IS NULL AND m.day BETWEEN e.date_start AND e.date_end
+// Photos du coffre (media vivantes) dont le jour tombe dans les dates de l'évènement (élargies de `pad` jours) et qui
+// ne sont dans AUCUN évènement vivant. Critère partagé par « Ajouter par dates » et la suggestion.
+const unattachedInRange = (id: number, pad = 0) => sql`SELECT m.path, m.day, m.kind, m.lat, m.lng FROM media m JOIN events e ON e.id = ${id} AND e.deleted_at IS NULL
+  WHERE m.deleted_at IS NULL AND m.day BETWEEN e.date_start - ${pad}::int AND e.date_end + ${pad}::int
     AND NOT EXISTS (SELECT 1 FROM event_media em JOIN events ev ON ev.id = em.event_id AND ev.deleted_at IS NULL WHERE em.media_path = m.path)`
+
+/** Médias libres à proposer à l'évènement (null = introuvable). Trois requêtes au plus, quel que soit le nombre. */
+export async function eventCandidates(id: number): Promise<CandidatesDTO | null> {
+  const db = getDB()
+  const ev = rows(await db.execute(sql`SELECT to_char(date_start, 'YYYY-MM-DD') AS s, to_char(date_end, 'YYYY-MM-DD') AS e,
+    coalesce(trim(place), '') <> '' AS has_place FROM events WHERE id = ${id} AND deleted_at IS NULL`))[0]
+  if (!ev) return null
+  // Les évènements n'ont pas de coordonnées : le repère GPS vient des photos déjà rattachées (seulement s'il y a un lieu).
+  const anchors = ev.has_place
+    ? rows(await db.execute(sql`SELECT DISTINCT round(m.lat::numeric, 3)::float8 AS lat, round(m.lng::numeric, 3)::float8 AS lng
+        FROM event_media em JOIN media m ON m.path = em.media_path AND m.deleted_at IS NULL
+        WHERE em.event_id = ${id} AND m.lat IS NOT NULL AND m.lng IS NOT NULL LIMIT 200`)) as Point[]
+    : []
+  const found = rows(await db.execute(sql`SELECT t.path, to_char(t.day, 'YYYY-MM-DD') AS day, t.kind, t.lat, t.lng
+    FROM (${unattachedInRange(id, anchors.length ? 1 : 0)}) t`)) as CandidateRow[]
+  return pickCandidates(found, ev.s, ev.e, anchors)
+}
 
 /** N photos rattachables par dates (null = évènement introuvable). */
 export async function countUnattachedInRange(id: number): Promise<number | null> {
