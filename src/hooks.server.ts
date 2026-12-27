@@ -17,6 +17,11 @@ const LOGTO_COOKIE = 'logtoCookies'
 // sinon un évènement de plusieurs centaines de photos (une miniature chacune) déclenche des 429.
 const RL_WINDOW_MS = 60_000
 const RL_MAX_ANON = 120
+// Partage public : une page puis une vignette par photo. Seaux séparés pour ne pas bloquer une grande galerie,
+// tout en restant limités par IP (les pages, plus sévèrement : essais de jetons).
+const RL_MAX_SHARE_MEDIA = 600
+const RL_MAX_SHARE_PAGE = 60
+const SHARE_MEDIA = /^\/partage\/[^/]+\/m\//
 const rlHits = new Map<string, number[]>()
 const rateLimit: Handle = ({ event, resolve }) => {
 	if (event.url.pathname.startsWith('/_app/')) return resolve(event) // assets statiques immuables
@@ -25,10 +30,14 @@ const rateLimit: Handle = ({ event, resolve }) => {
 	const xff = event.request.headers.get('x-forwarded-for')
 	if (!xff) return resolve(event) // pas de XFF = appel interne, non concerné
 	const ip = xff.split(',')[0].trim() || 'unknown'
+	const path = event.url.pathname
+	const [bucket, max] = !path.startsWith('/partage/') ? ['', RL_MAX_ANON]
+		: SHARE_MEDIA.test(path) ? ['m|', RL_MAX_SHARE_MEDIA] : ['p|', RL_MAX_SHARE_PAGE]
+	const key = bucket + ip
 
 	const now = Date.now()
-	const { limited, hits } = rateLimitDecision(rlHits.get(ip) ?? [], now, RL_WINDOW_MS, RL_MAX_ANON)
-	rlHits.set(ip, hits)
+	const { limited, hits } = rateLimitDecision(rlHits.get(key) ?? [], now, RL_WINDOW_MS, max)
+	rlHits.set(key, hits)
 	if (limited) {
 		return new Response('Too many requests', { status: 429 })
 	}

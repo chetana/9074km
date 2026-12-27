@@ -43,7 +43,7 @@
 		if (!data.user) {
 			const p = new URLSearchParams(window.location.search);
 			const isCoffreShare = window.location.pathname === '/coffre' && p.has('f');
-			const isPublicGallery = window.location.pathname.startsWith('/fiancailles');
+			const isPublicGallery = window.location.pathname.startsWith('/fiancailles') || window.location.pathname.startsWith('/partage/');
 			if (!isCoffreShare && !isPublicGallery) {
 				window.location.href = '/api/auth/sign-in';
 				return;
@@ -109,7 +109,7 @@
 	}
 
 	const currentPath = $derived($page.url.pathname);
-	const isGallery = $derived($page.url.pathname.startsWith('/fiancailles'));
+	const isGallery = $derived(/^\/(fiancailles|partage\/)/.test($page.url.pathname));
 </script>
 
 <div class="app">

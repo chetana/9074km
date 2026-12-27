@@ -19,7 +19,7 @@ export function isEmailAllowed(
 }
 
 export function isAccessExemptPath(pathname: string): boolean {
-	return pathname.startsWith('/api/auth/') || pathname === '/api/version' || pathname.startsWith('/_app/')
+	return pathname.startsWith('/api/auth/') || pathname === '/api/version' || pathname.startsWith('/partage/') || pathname.startsWith('/_app/')
 }
 
 // 403 et non 401 : api.ts relance la connexion sur 401, ce qui bouclerait pour un compte refusé.

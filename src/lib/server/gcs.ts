@@ -48,6 +48,11 @@ export function getGcsBucket() {
         return [await toBuffer(r.Body)]
       } catch (e) { map404(e) }
     },
+    /** Lecture en flux (archive ZIP) : rien n'est chargé en entier. */
+    async stream(): Promise<AsyncIterable<Uint8Array>> {
+      try { return (await client.send(new GetObjectCommand({ Bucket, Key: name }))).Body as unknown as AsyncIterable<Uint8Array> }
+      catch (e) { map404(e) }
+    },
     async delete() {
       try { await client.send(new DeleteObjectCommand({ Bucket, Key: name })) }
       catch (e) { map404(e) }
@@ -85,5 +90,5 @@ export function getGcsBucket() {
 export const signedPutUrl = (path: string, contentType: string) =>
   getSignedUrl(s3(), new PutObjectCommand({ Bucket: BUCKET(), Key: path, ContentType: contentType }), { expiresIn: 900 })
 
-export const signedGetUrl = (path: string) =>
-  getSignedUrl(s3(), new GetObjectCommand({ Bucket: BUCKET(), Key: path }), { expiresIn: 3600 })
+export const signedGetUrl = (path: string, expiresIn = 3600) =>
+  getSignedUrl(s3(), new GetObjectCommand({ Bucket: BUCKET(), Key: path }), { expiresIn })

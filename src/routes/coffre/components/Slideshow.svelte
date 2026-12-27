@@ -15,8 +15,11 @@
 		dateLang: string;
 		onGetUrl: (path: string) => Promise<string>;
 		onClose: () => void;
+		imageUrl?: (path: string, width: number) => string; // version JPEG du serveur (fond flou, repli HEIC)
+		startIndex?: number;
+		startPaused?: boolean;
 	}
-	let { paths, title, titleLang, date, dateLang, onGetUrl, onClose }: Props = $props();
+	let { paths, title, titleLang, date, dateLang, onGetUrl, onClose, imageUrl = ogImageUrl, startIndex = 0, startPaused = false }: Props = $props();
 
 	interface Layer { key: number; path: string; url: string; video: boolean; zoomOut: boolean; duration: number }
 
@@ -49,7 +52,7 @@
 		if (!p) {
 			p = onGetUrl(path).then((url) =>
 				// Format illisible par le navigateur (HEIC) : repli sur la version JPEG du serveur.
-				isVideoPath(path) ? url : decode(url).catch(() => decode(ogImageUrl(path, 1600)))
+				isVideoPath(path) ? url : decode(url).catch(() => decode(imageUrl(path, 1600)))
 			);
 			p.catch(() => ready.delete(path));
 			ready.set(path, p);
@@ -205,7 +208,8 @@
 		document.body.style.overflow = 'hidden';
 		void keepAwake();
 		revealCaption();
-		void show(0);
+		if (startPaused) setPaused(true);
+		void show(startIndex);
 	});
 
 	onDestroy(() => {
@@ -242,7 +246,7 @@
 		{#each layers as layer (layer.key)}
 			<div class="layer" data-path={layer.path}>
 				{#if !layer.video}
-					<img class="backdrop" src={ogImageUrl(layer.path, 300)} alt="" draggable="false" />
+					<img class="backdrop" src={imageUrl(layer.path, 300)} alt="" draggable="false" />
 					<img class="media photo" class:zoom-out={layer.zoomOut} src={layer.url} alt="{title} {index + 1}" draggable="false" />
 				{:else}
 					<!-- svelte-ignore a11y_media_has_caption -->
