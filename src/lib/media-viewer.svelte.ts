@@ -54,7 +54,15 @@ export function createMediaViewer(onError: (e: unknown) => void) {
 			const list = cur[file] ?? [];
 			const next = { ...cur, [file]: list.includes(emoji) ? list.filter((e) => e !== emoji) : [...list, emoji] };
 			dayReactions = { ...dayReactions, [key]: next };
-			try { await saveReactions(y, m, d, next); } catch { /* le prochain rechargement rétablit l'état serveur */ }
+			try {
+				await saveReactions(y, m, d, next);
+			} catch (e) {
+				// Annule cette seule bascule (d'autres ont pu suivre).
+				const now = dayReactions[key] ?? {};
+				const l = now[file] ?? [];
+				dayReactions = { ...dayReactions, [key]: { ...now, [file]: l.includes(emoji) ? l.filter((x) => x !== emoji) : [...l, emoji] } };
+				throw e;
+			}
 		},
 		share(path: string) {
 			const [y, m, d, f] = path.split('/');

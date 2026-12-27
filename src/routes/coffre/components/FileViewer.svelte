@@ -1,7 +1,17 @@
+<script lang="ts" module>
+	import { createMediaCache, preloadTargets } from '$lib/viewer/media-cache';
+	// Partagé entre les ouvertures : rouvrir ou revenir en arrière ne recharge pas les dernières photos.
+	const cache = createMediaCache();
+</script>
+
 <script lang="ts">
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
-	import { X, Star, Download, ChevronLeft } from 'lucide-svelte';
+	import { X, Star, Download, ChevronLeft, Maximize, Minimize, Keyboard } from 'lucide-svelte';
+	import { ogImageUrl } from '$lib/api';
+	import { IDENTITY, MAX_SCALE, containSize, clampZoom, zoomAround, pinchZoom, rubberZoom, type Zoom, type Point } from '$lib/viewer/zoom';
+	import { viewerShortcut, type ViewerAction } from '$lib/viewer/shortcuts';
+	import { createTapDetector } from '$lib/viewer/tap';
 	import { focusTrap } from '$lib/overlay';
 	import { T } from '$lib/events-i18n';
 	import { REACTIONS } from '$lib/i18n';
@@ -18,7 +28,10 @@
 		hasPrevDay: boolean;
 		hasNextDay: boolean;
 		onClose: () => void;
-		onReactionToggle: (filename: string, emoji: string) => void;
+		/** Optimiste côté appelant ; rejette après avoir annulé si l'enregistrement échoue. */
+		onReactionToggle: (filename: string, emoji: string) => void | Promise<void>;
+		/** Largeur des vignettes de la grille : affichée tout de suite, en attendant la photo entière. */
+		thumbWidth?: number;
 		onGetUrl: (name: string) => Promise<string>;
 		onShare: (filename: string) => void;
 		onCopyLink: (filename: string) => void;
@@ -51,35 +64,36 @@
 		coverName = null,
 		title = null,
 		titleLang,
-		onIndexChange
+		onIndexChange,
+		thumbWidth = 300
 	}: Props = $props();
 
+	// Ouverture portée par une View Transition : pas de second fondu (décidé une fois, sinon il rejouerait après coup).
+	const morphing = 'vt' in document.documentElement.dataset;
 	let currentIndex = $state(initialIndex);
 	let barsVisible = $state(true);
 	let toastMsg = $state<string | null>(null);
 	let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-	// Signed URL cache for viewer (load adjacent items too)
-	let urlCache = $state<Record<number, string>>({});
+	// URL affichable par fichier : photo décodée (cache partagé) ou URL signée d'une vidéo (jamais préchargée en entier).
+	let urls = $state<Record<string, string>>({});
 
-	async function loadUrl(idx: number) {
-		if (urlCache[idx] || idx < 0 || idx >= items.length) return;
+	async function load(idx: number) {
 		const item = items[idx];
-		if (!item) return;
-		if (item.signedUrl) {
-			urlCache = { ...urlCache, [idx]: item.signedUrl };
-			return;
+		if (!item || urls[item.name]) return;
+		const { name, signedUrl } = item;
+		const resolve = async () => signedUrl ?? (await onGetUrl(name));
+		try {
+			urls[name] = isVideo(name) ? await resolve() : (cache.ready(name) ?? (await cache.ensure(name, resolve)));
+		} catch {
+			urls[name] = await resolve(); // image indécodable ici : on laisse la balise essayer
 		}
-		const url = await onGetUrl(item.name);
-		urlCache = { ...urlCache, [idx]: url };
 	}
 
-	// Load current + adjacent on index change
 	$effect(() => {
 		const i = currentIndex;
-		loadUrl(i);
-		loadUrl(i + 1);
-		loadUrl(i - 1);
+		const n = items.length;
+		untrack(() => [i, ...preloadTargets(i, n)].forEach((x) => void load(x).catch(() => {})));
 	});
 
 	let stripEl = $state<HTMLElement>();
@@ -87,7 +101,7 @@
 		const name = items[currentIndex]?.name;
 		// Une vidéo quittée ne continue pas à jouer hors champ.
 		stripEl?.querySelectorAll('video').forEach((v) => v.pause());
-		if (name) untrack(() => onIndexChange?.(name));
+		if (name) untrack(() => { onIndexChange?.(name); zoom = IDENTITY; tap.cancel(); });
 	});
 
 	function toggleBars() {
@@ -140,101 +154,226 @@
 		return /\.(mp4|mov|webm|avi|mkv)$/i.test(name);
 	}
 
-	// Swipe / touch navigation
-	let touchStartX = 0;
-	let touchStartY = 0;
-	let isDragging = false;
+	// --- Gestes : pincer, déplacer, glisser, tap (barres), double-tap (❤️, ou retour à 1× si zoomé) ---
+	let wrapper = $state<HTMLElement>();
+	let zoom = $state<Zoom>(IDENTITY);
 	let dragDelta = $state(0);
-	let isAnimating = $state(false);
+	let gesturing = $state(false);
+	let mode: 'none' | 'pending' | 'pinch' | 'pan' | 'swipe' = 'none';
+	const pointers = new Map<number, Point>();
+	let start = { x: 0, y: 0, zoom: IDENTITY, video: false };
+	let pinchStart = { zoom: IDENTITY, dist: 1, mid: { x: 0, y: 0 } };
 
-	function onTouchStart(e: TouchEvent) {
-		if (isAnimating) return;
-		touchStartX = e.touches[0].clientX;
-		touchStartY = e.touches[0].clientY;
-		isDragging = true;
-		dragDelta = 0;
+	function geometry() {
+		const box = wrapper!.getBoundingClientRect();
+		const img = wrapper!.querySelector<HTMLImageElement>('img[data-current]');
+		const size = { w: box.width, h: box.height };
+		return { box: size, content: containSize({ w: img?.naturalWidth ?? 0, h: img?.naturalHeight ?? 0 }, size), cx: box.left + box.width / 2, cy: box.top + box.height / 2 };
+	}
+	const fromCenter = (p: Point): Point => { const g = geometry(); return { x: p.x - g.cx, y: p.y - g.cy }; };
+	const currentIsVideo = () => isVideo(items[currentIndex]?.name ?? '');
+
+	function zoomTo(scale: number, at: Point = { x: 0, y: 0 }) {
+		if (currentIsVideo()) return;
+		const g = geometry();
+		zoom = clampZoom(zoomAround(zoom, Math.min(MAX_SCALE, Math.max(1, scale)), at), g.box, g.content);
+	}
+	function settle() {
+		const g = geometry();
+		zoom = zoom.scale < 1.05 ? IDENTITY : clampZoom(zoom, g.box, g.content);
+	}
+	const twoFingers = () => {
+		const [a, b] = [...pointers.values()];
+		return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: fromCenter({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) };
+	};
+	const capture = (id: number) => { try { wrapper!.setPointerCapture(id); } catch { /* pointeur déjà relâché */ } };
+
+	const tap = createTapDetector({
+		onSingle: () => { barsVisible = !barsVisible; },
+		onDouble: (p) => { if (zoom.scale > 1) zoom = IDENTITY; else react(p); }
+	});
+
+	function onPointerDown(e: PointerEvent) {
+		if (e.button > 0 || pointers.size >= 2) return;
+		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+		if (pointers.size === 1) {
+			mode = 'pending';
+			start = { x: e.clientX, y: e.clientY, zoom, video: !!(e.target as Element).closest('video') };
+		} else if (!currentIsVideo()) {
+			mode = 'pinch';
+			gesturing = true;
+			dragDelta = 0;
+			tap.cancel();
+			pinchStart = { zoom, ...twoFingers() };
+			for (const id of pointers.keys()) capture(id);
+		}
 	}
 
-	function onTouchMove(e: TouchEvent) {
-		if (!isDragging) return;
-		const dx = e.touches[0].clientX - touchStartX;
-		const dy = Math.abs(e.touches[0].clientY - touchStartY);
-		if (dy > 30 && Math.abs(dx) < dy) {
-			isDragging = false;
-			dragDelta = 0;
+	function onPointerMove(e: PointerEvent) {
+		if (!pointers.has(e.pointerId)) return;
+		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+		const g = geometry();
+		if (mode === 'pinch') {
+			if (pointers.size === 2) { const f = twoFingers(); zoom = rubberZoom(pinchZoom(pinchStart, f.dist, f.mid), g.box, g.content); }
 			return;
 		}
-		e.preventDefault();
-		dragDelta = dx;
+		const dx = e.clientX - start.x;
+		const dy = e.clientY - start.y;
+		if (mode === 'pending') {
+			if (Math.hypot(dx, dy) < 8) return;
+			tap.cancel();
+			// Zoomé : le déplacement prime. À 1× : glisser change de photo (doigt ou stylet).
+			mode = zoom.scale > 1 ? 'pan' : e.pointerType !== 'mouse' && Math.abs(dx) > Math.abs(dy) ? 'swipe' : 'none';
+			if (mode === 'none') return;
+			gesturing = true;
+			capture(e.pointerId);
+		}
+		if (mode === 'pan') zoom = rubberZoom({ scale: start.zoom.scale, x: start.zoom.x + dx, y: start.zoom.y + dy }, g.box, g.content);
+		else if (mode === 'swipe') dragDelta = dx;
 	}
 
-	function onTouchEnd() {
-		if (!isDragging) return;
-		isDragging = false;
-		const threshold = window.innerWidth * 0.25;
-		if (dragDelta < -threshold) {
-			if (currentIndex < items.length - 1) {
-				currentIndex++;
-			} else if (hasNextDay) {
-				onNextDay();
-			}
-		} else if (dragDelta > threshold) {
-			if (currentIndex > 0) {
-				currentIndex--;
-			} else if (hasPrevDay) {
-				onPrevDay();
-			}
+	function onPointerUp(e: PointerEvent) {
+		if (!pointers.delete(e.pointerId)) return;
+		const cancelled = e.type === 'pointercancel';
+		if (mode === 'pinch' && pointers.size === 1) {
+			// Un doigt reste : on enchaîne sur le déplacement.
+			settle();
+			const [p] = pointers.values();
+			start = { ...start, x: p.x, y: p.y, zoom };
+			mode = zoom.scale > 1 ? 'pan' : 'none';
+			return;
 		}
+		if (mode === 'pending' && !cancelled && !start.video) tap.tap({ x: e.clientX, y: e.clientY });
+		if (mode === 'pinch' || mode === 'pan') settle();
+		if (mode === 'swipe' && !cancelled) {
+			const threshold = window.innerWidth * 0.25;
+			if (dragDelta < -threshold) next();
+			else if (dragDelta > threshold) prev();
+		}
+		mode = 'none';
+		gesturing = false;
 		dragDelta = 0;
 	}
 
-	// Keyboard navigation
-	function onKeyDown(e: KeyboardEvent) {
-		if (e.key === 'Escape') onClose();
-		if (e.key === 'ArrowRight') {
-			if (currentIndex < items.length - 1) currentIndex++;
-			else if (hasNextDay) onNextDay();
-		}
-		if (e.key === 'ArrowLeft') {
-			if (currentIndex > 0) currentIndex--;
-			else if (hasPrevDay) onPrevDay();
-		}
+	/** Molette (et pincement du pavé tactile) : non passif pour que la page ne défile ni ne zoome. */
+	function wheelZoom(node: HTMLElement) {
+		const onWheel = (e: WheelEvent) => {
+			e.preventDefault();
+			zoomTo(zoom.scale * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), fromCenter({ x: e.clientX, y: e.clientY }));
+		};
+		node.addEventListener('wheel', onWheel, { passive: false });
+		return { destroy: () => node.removeEventListener('wheel', onWheel) };
 	}
+
+	function next() {
+		if (currentIndex < items.length - 1) currentIndex++;
+		else if (hasNextDay) onNextDay();
+	}
+	function prev() {
+		if (currentIndex > 0) currentIndex--;
+		else if (hasPrevDay) onPrevDay();
+	}
+
+	// --- Réactions ---
+	let hearts = $state<{ id: number; x: number; y: number; on: boolean }[]>([]);
+	let heartId = 0;
+	function toggleReaction(emoji: string) {
+		void Promise.resolve(onReactionToggle(items[currentIndex].name, emoji)).catch(() => showToast('Non enregistré · មិនបានរក្សាទុក'));
+	}
+	function react(p?: Point) {
+		if (currentIsVideo()) return;
+		const id = ++heartId;
+		hearts.push({ id, x: p?.x ?? innerWidth / 2, y: p?.y ?? innerHeight / 2, on: !currentReactions.includes(REACTIONS[0]) });
+		setTimeout(() => (hearts = hearts.filter((h) => h.id !== id)), 900);
+		toggleReaction(REACTIONS[0]);
+	}
+
+	// --- Plein écran (absent sur iPhone : le bouton disparaît) ---
+	let backdrop = $state<HTMLElement>();
+	let isFullscreen = $state(false);
+	const canFullscreen = !!document.fullscreenEnabled;
+	function toggleFullscreen() {
+		if (!canFullscreen) return;
+		void (document.fullscreenElement ? document.exitFullscreen() : backdrop!.requestFullscreen()).catch(() => {});
+	}
+
+	// --- Clavier ---
+	let helpOpen = $state(false);
+	const actions: Record<ViewerAction, () => void> = {
+		prev, next,
+		close: () => {
+			if (helpOpen) helpOpen = false;
+			else if (document.fullscreenElement) toggleFullscreen();
+			else onClose();
+		},
+		fullscreen: toggleFullscreen,
+		download: () => void handleDownload(),
+		copy: handleCopyLink,
+		react: () => react(),
+		help: () => (helpOpen = !helpOpen),
+		zoomIn: () => zoomTo(zoom.scale * 1.5),
+		zoomOut: () => zoomTo(zoom.scale / 1.5),
+		zoomReset: () => (zoom = IDENTITY)
+	};
+	function onKeyDown(e: KeyboardEvent) {
+		const action = viewerShortcut(e);
+		if (!action) return;
+		e.preventDefault();
+		actions[action]();
+	}
+
+	const SHORTCUTS = [
+		['← →', 'Photo précédente / suivante', 'រូបមុន / បន្ទាប់'],
+		['Échap', 'Fermer', 'បិទ'],
+		['F', 'Plein écran', 'ពេញអេក្រង់'],
+		['D', 'Télécharger', 'ទាញយក'],
+		['C', 'Copier le lien', 'ចម្លងតំណ'],
+		['R', 'Réagir ❤️ (ou double-clic)', 'ដាក់បេះដូង'],
+		['+ − 0', 'Zoom (ou molette)', 'ពង្រីក / បង្រួម'],
+		['P', 'Diaporama (depuis un évènement)', 'បញ្ចាំងរូប'],
+		['/', 'Rechercher (depuis le coffre)', 'ស្វែងរក'],
+		['?', 'Cette aide', 'ជំនួយ']
+	];
+
+	const onFullscreenChange = () => (isFullscreen = !!document.fullscreenElement);
 
 	onMount(() => {
 		window.addEventListener('keydown', onKeyDown);
+		document.addEventListener('fullscreenchange', onFullscreenChange);
 		// Prevent body scroll
 		document.body.style.overflow = 'hidden';
 	});
 
 	onDestroy(() => {
 		window.removeEventListener('keydown', onKeyDown);
+		document.removeEventListener('fullscreenchange', onFullscreenChange);
+		if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
 		document.body.style.overflow = '';
+		tap.cancel();
 		if (toastTimer) clearTimeout(toastTimer);
 	});
 
 	const currentItem = $derived(items[currentIndex]);
-	const currentUrl = $derived(urlCache[currentIndex] ?? null);
+	const currentUrl = $derived(urls[currentItem?.name] ?? null);
 	const currentReactions = $derived(reactions[currentItem?.name?.split('/').pop() ?? ''] ?? []);
 
 	// Le strip se décale de (slideWidth + gap) par index, puis recalé de +peek pour centrer
 	// Tout est exprimé via les variables CSS --peek et --gap — aucun px hardcodé ici
 	const stripStyle = $derived(
-		`transform: translateX(calc(${-currentIndex} * (var(--slide-w) + var(--gap)) + var(--peek) + ${dragDelta}px)); transition: ${isDragging ? 'none' : 'transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)'}`
+		`transform: translateX(calc(${-currentIndex} * (var(--slide-w) + var(--gap)) + var(--peek) + ${dragDelta}px)); transition: ${gesturing ? 'none' : 'transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)'}`
 	);
 </script>
 
 <!-- Backdrop -->
 <div
 	class="viewer-backdrop"
+	class:fade={!morphing}
 	role="dialog"
 	aria-modal="true"
 	aria-label={title ?? currentItem?.name?.split('/').pop()}
 	tabindex="-1"
 	use:focusTrap
-	ontouchstart={onTouchStart}
-	ontouchmove={onTouchMove}
-	ontouchend={onTouchEnd}
+	bind:this={backdrop}
 >
 	<!-- Top bar -->
 	{#if barsVisible}
@@ -257,40 +396,73 @@
 		</div>
 	{/if}
 
-	<!-- Media strip (peek effect: all items side by side) -->
-	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<!-- Media strip : seules la photo courante et ses voisines sont dans le DOM. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="media-strip-wrapper" onclick={toggleBars}>
+	<div class="media-strip-wrapper" bind:this={wrapper} use:wheelZoom onpointerdown={onPointerDown} onpointermove={onPointerMove} onpointerup={onPointerUp} onpointercancel={onPointerUp}>
 		<div class="media-strip" style={stripStyle} bind:this={stripEl}>
-			{#each items as item, i}
-				{@const url = urlCache[i] ?? null}
+			{#each items as item, i (item.name)}
+				{@const current = i === currentIndex}
 				<div class="media-slide">
-					{#if url}
-						{#if isVideo(item.name)}
-							<video
-								src={url}
-								controls
-								playsinline
-								class="media-video"
-								onclick={(e) => e.stopPropagation()}
-							></video>
-						{:else}
-							<img src={url} alt={item.name} class="media-img" />
+					{#if Math.abs(i - currentIndex) <= 1}
+						{#if !isVideo(item.name)}
+							<img
+								src={urls[item.name] ?? ogImageUrl(item.name, thumbWidth)}
+								alt={item.name}
+								class="media-img"
+								class:gesturing
+								class:zoomed={current && zoom.scale > 1}
+								data-current={current || undefined}
+								data-zoom={current ? zoom.scale.toFixed(2) : undefined}
+								style={current ? `transform: translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` : ''}
+								draggable="false"
+							/>
+						{:else if urls[item.name]}
+							<video src={urls[item.name]} controls playsinline preload={current ? 'auto' : 'metadata'} class="media-video"></video>
+						{:else if current}
+							<div class="media-loading">⏳</div>
 						{/if}
-					{:else if i === currentIndex}
-						<div class="media-loading">⏳</div>
 					{/if}
 				</div>
 			{/each}
 		</div>
 	</div>
 
+	{#each hearts as h (h.id)}
+		<span class="heart" style="left: {h.x}px; top: {h.y}px" aria-hidden="true">{h.on ? REACTIONS[0] : '🤍'}</span>
+	{/each}
+
+	<div class="tools">
+		{#if zoom.scale > 1}
+			<button class="tool" onclick={() => (zoom = IDENTITY)} aria-label="Taille d’origine · ទំហំដើម">1:1</button>
+		{/if}
+		{#if barsVisible}
+			{#if canFullscreen}
+				<button class="tool full-btn" onclick={toggleFullscreen} aria-pressed={isFullscreen} aria-keyshortcuts="f" aria-label="Plein écran · ពេញអេក្រង់" title="Plein écran · ពេញអេក្រង់ (F)">
+					{#if isFullscreen}<Minimize size={20} />{:else}<Maximize size={20} />{/if}
+				</button>
+			{/if}
+			<button class="tool help-btn" onclick={() => (helpOpen = !helpOpen)} aria-expanded={helpOpen} aria-keyshortcuts="?" aria-label="Raccourcis clavier · ផ្លូវកាត់ក្ដារចុច" title="Raccourcis clavier · ផ្លូវកាត់ក្ដារចុច (?)"><Keyboard size={20} /></button>
+		{/if}
+	</div>
+
+	{#if helpOpen}
+		<div class="help" role="dialog" aria-label="Raccourcis clavier · ផ្លូវកាត់ក្ដារចុច">
+			<dl>
+				{#each SHORTCUTS as [keys, fr, kh]}
+					<dt><kbd>{keys}</kbd></dt>
+					<dd>{fr}<span lang="km">{kh}</span></dd>
+				{/each}
+			</dl>
+			<button class="tool" onclick={() => (helpOpen = false)} aria-label="Fermer l’aide · បិទជំនួយ"><X size={18} /></button>
+		</div>
+	{/if}
+
 	<!-- Navigation arrows (desktop) -->
 	{#if currentIndex > 0 || hasPrevDay}
 		<button
 			class="nav-arrow nav-prev"
 			class:cross-day={currentIndex === 0 && hasPrevDay}
-			onclick={() => currentIndex > 0 ? currentIndex-- : onPrevDay()}
+			onclick={prev}
 			aria-label="Précédent"
 		>‹</button>
 	{/if}
@@ -298,7 +470,7 @@
 		<button
 			class="nav-arrow nav-next"
 			class:cross-day={currentIndex === items.length - 1 && hasNextDay}
-			onclick={() => currentIndex < items.length - 1 ? currentIndex++ : onNextDay()}
+			onclick={next}
 			aria-label="Suivant"
 		>›</button>
 	{/if}
@@ -313,7 +485,8 @@
 					<button
 						class="reaction-btn"
 						class:active
-						onclick={() => onReactionToggle(currentItem.name, emoji)}
+						onclick={() => toggleReaction(emoji)}
+						aria-pressed={active}
 					>
 						{emoji}
 					</button>
@@ -339,8 +512,9 @@
 		background: #000;
 		z-index: 200;
 		overflow: hidden;
-		animation: viewer-open 0.22s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+		outline: none;
 	}
+	.viewer-backdrop.fade { animation: viewer-open 0.22s cubic-bezier(0.25, 0.46, 0.45, 0.94) both; }
 
 	@keyframes viewer-open {
 		from { opacity: 0; transform: scale(0.96); }
@@ -426,6 +600,7 @@
 		position: absolute;
 		inset: 0;
 		overflow: hidden;
+		touch-action: none;
 		--peek: 0px; /* plus de voisine devinée au bord : elle n'apparaît que pendant le glissement */
 		--gap: 12px;
 		--slide-w: calc(100% - 2 * var(--peek));
@@ -451,12 +626,77 @@
 	}
 
 	.media-img {
-		max-width: 100%;
-		max-height: 100%;
+		width: 100%;
+		height: 100%;
 		object-fit: contain;
+		transition: transform 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 		display: block;
 		user-select: none;
 		-webkit-user-drag: none;
+	}
+
+	.media-img.gesturing { transition: none; }
+	.media-img.zoomed { cursor: grab; }
+
+	.tools {
+		position: absolute;
+		top: calc(5rem + env(safe-area-inset-top, 0px));
+		right: var(--space-2);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		z-index: 11;
+	}
+	.tool {
+		min-width: var(--btn-tap);
+		min-height: var(--btn-tap);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: var(--radius-full);
+		background: rgba(0, 0, 0, 0.45);
+		color: white;
+		font-weight: 600;
+	}
+	@media (hover: none) { .help-btn { display: none; } }
+
+	.help {
+		position: absolute;
+		top: calc(5rem + env(safe-area-inset-top, 0px));
+		right: calc(var(--space-2) + var(--btn-tap) + var(--space-2));
+		max-width: calc(100% - var(--btn-tap) - 2rem);
+		max-height: 70%;
+		overflow: auto;
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-2);
+		padding: var(--space-3) var(--space-4);
+		border-radius: var(--radius-md);
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow-sm);
+		z-index: 30;
+	}
+	.help dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-3); margin: 0; font-size: var(--fs-base); }
+	.help dd { margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
+	.help dd span { color: var(--muted); line-height: var(--lh-kh); }
+	.help kbd { font-family: inherit; font-weight: 700; white-space: nowrap; }
+	.help .tool { background: var(--raised); color: var(--text); flex-shrink: 0; }
+
+	.heart {
+		position: absolute;
+		z-index: 15;
+		font-size: 6rem;
+		line-height: 1;
+		pointer-events: none;
+		transform: translate(-50%, -50%);
+		animation: heart-pop 0.85s ease-out both;
+	}
+	@keyframes heart-pop {
+		0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
+		25% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+		45% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+		100% { transform: translate(-50%, -80%) scale(1.1); opacity: 0; }
 	}
 
 	.media-video {

@@ -17,7 +17,8 @@
 	import { loadDurations } from '$lib/video-durations';
 	import HeroPhotos from './HeroPhotos.svelte';
 	import FileTile from './FileTile.svelte';
-	import FileViewer from './FileViewer.svelte';
+	import FileViewer, { loadViewer } from './FileViewerLazy.svelte';
+	import { morphOpen, morphClose, transition } from '$lib/view-transition';
 	import { pushOverlayEntry } from '$lib/overlay';
 	import { slideOrder, isVideoPath } from '$lib/slideshow';
 
@@ -85,6 +86,7 @@
 	}
 
 	onMount(() => {
+		void loadViewer();
 		const c = cachedEventMedia(eventId);
 		if (c) paths = c;
 		if (!eventsStore.hydrated || !ev) void eventsStore.load();
@@ -193,25 +195,36 @@
 	function openOverlay() {
 		overlay?.dispose();
 		overlay = pushOverlayEntry(() => {
-			viewerIndex = null;
-			slideshowOpen = false;
+			morphClose(() => {
+				viewerIndex = null;
+				slideshowOpen = false;
+			});
 			overlay = null;
 		});
 	}
 	const closeOverlay = () => overlay?.close();
 	onDestroy(() => overlay?.dispose());
 
-	function openViewer(i: number) {
-		viewerIndex = i;
+	async function openViewer(i: number) {
+		await loadViewer();
 		openOverlay();
+		morphOpen(flat[i], () => (viewerIndex = i));
 	}
 	// Chargé à la demande (comme le mode tri) : il ne pèse rien tant qu'on ne le lance pas.
 	let Slideshow = $state<typeof import('./Slideshow.svelte').default | null>(null);
 	async function openSlideshow() {
 		try { Slideshow ??= (await import('./Slideshow.svelte')).default; } catch (e) { fail(e); return; }
 		if (slideshowOpen) return;
-		slideshowOpen = true;
 		openOverlay();
+		transition(() => (slideshowOpen = true));
+	}
+
+	// « P » : diaporama, hors champ de saisie et quand rien n'est ouvert par-dessus.
+	function onKey(k: KeyboardEvent) {
+		if (k.key.toLowerCase() !== 'p' || k.ctrlKey || k.metaKey || k.altKey || k.repeat || selectionMode || !flat.length) return;
+		if ((k.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+		if (document.querySelector('[aria-modal="true"]') || scroller?.closest('[inert]')) return;
+		void openSlideshow();
 	}
 
 	const flat = $derived(days.flatMap((d) => d.paths));
@@ -320,6 +333,8 @@
 	});
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <div class="event-view" class:selecting={selectionMode} bind:this={scroller} onscroll={onScroll} onwheel={unlock} ontouchstart={unlock} onpointerdown={unlock} onkeydown={unlock} role="presentation">
 	{#if selectionMode && Panel}
 		<Panel
@@ -364,7 +379,7 @@
 
 	{#if ev && visible.length > 0}
 		<div class="playbar">
-			<button class="play" onclick={openSlideshow} disabled={selectionMode} aria-label="{T.slideshow.fr} · {T.slideshow.kh}">
+			<button class="play" aria-keyshortcuts="p" onclick={openSlideshow} disabled={selectionMode} aria-label="{T.slideshow.fr} · {T.slideshow.kh}">
 				<Play size={20} fill="currentColor" aria-hidden="true" />
 				<span>{T.slideshow.fr}</span><span class="kh" lang="km">{T.slideshow.kh}</span>
 			</button>

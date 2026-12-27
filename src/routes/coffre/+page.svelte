@@ -21,6 +21,7 @@
 	import EventForm from './components/EventFormLazy.svelte';
 	import Toasts from '$lib/Toasts.svelte';
 	import { readerLangFor } from '$lib/events-ui';
+	import { transition } from '$lib/view-transition';
 	import type { EventDTO } from '$lib/events-types';
 	import type { CoffreView } from '$lib/gifts-types';
 
@@ -138,10 +139,10 @@
 
 	function setView(v: CoffreView) {
 		if (v === view) return;
-		view = v; eventId = null; pushState();
+		transition(() => { view = v; eventId = null; pushState(); });
 	}
-	function openEvent(id: number) { eventId = id; pushState(); }
-	function closeEvent() { eventId = null; pushState(); }
+	function openEvent(id: number) { transition(() => { eventId = id; pushState(); }); }
+	function closeEvent() { transition(() => { eventId = null; pushState(); }); }
 
 	function openCreate(initial?: typeof formInitial) { formEvent = null; formInitial = initial; formOpen = true; }
 	function openEdit(ev: EventDTO) { formEvent = ev; formInitial = undefined; formOpen = true; }
@@ -174,20 +175,23 @@
 	}
 
 	function onPopState(e: PopStateEvent) {
-		skipPush = true;
-		const s = e.state;
-		if (s && typeof s === 'object') {
-			year = s.year ?? null;
-			month = s.month ?? null;
-			day = s.day ?? null;
-			view = s.view === 'events' ? 'events' : s.view === 'gifts' ? 'gifts' : 'dates';
-			eventId = typeof s.eventId === 'number' ? s.eventId : null;
-			searchOpen = s.search === true;
-		} else {
-			year = null; month = null; day = null; view = 'dates'; eventId = null; searchOpen = false;
-		}
-		// Sans ça, le prochain vrai changement de vue (ex. ouvrir un évènement) n'ajoutait aucune entrée d'historique.
-		void tick().then(() => { skipPush = false; });
+		const s = e.state && typeof e.state === 'object' ? e.state : null;
+		const nextView: CoffreView = s?.view === 'events' || s?.view === 'gifts' ? s.view : 'dates';
+		const nextEvent: number | null = typeof s?.eventId === 'number' ? s.eventId : null;
+		const apply = () => {
+			skipPush = true;
+			year = s?.year ?? null;
+			month = s?.month ?? null;
+			day = s?.day ?? null;
+			view = nextView;
+			eventId = nextEvent;
+			searchOpen = s?.search === true;
+			// Sans ça, le prochain vrai changement de vue (ex. ouvrir un évènement) n'ajoutait aucune entrée d'historique.
+			void tick().then(() => { skipPush = false; });
+		};
+		// Fermer un plein écran ne change pas la vue : pas de transition ici (elle couperait la sienne). Safari anime déjà son « retour ».
+		if ((nextView !== view || nextEvent !== eventId) && !e.hasUAVisualTransition) transition(apply);
+		else apply();
 	}
 
 	// --- FAB Upload (vues liste : year/month/day) ---

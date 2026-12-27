@@ -36,7 +36,9 @@
 	import FileTile from './FileTile.svelte';
 	import { Trash2 } from 'lucide-svelte';
 	import FabUpload from './FabUpload.svelte';
-	import FileViewer from './FileViewer.svelte';
+	import FileViewer, { loadViewer } from './FileViewerLazy.svelte';
+	import { morphOpen, morphClose } from '$lib/view-transition';
+	const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((e) => e !== v) : [...list, v]);
 	import EventPicker from './EventPickerLazy.svelte';
 	import EventForm from './EventFormLazy.svelte';
 	import { userStore } from '$lib/auth';
@@ -249,6 +251,7 @@
 	}
 
 	onMount(() => {
+		void loadViewer();
 		loadDays();
 	});
 
@@ -506,7 +509,18 @@
 			updated = [...current, emoji];
 		}
 		reactions = { ...reactions, [key]: updated };
-		await apiSaveReactions(year, month, day, reactions);
+		try {
+			await apiSaveReactions(year, month, day, reactions);
+		} catch (e) {
+			// Annule cette seule bascule (d'autres ont pu suivre).
+			reactions = { ...reactions, [key]: toggleIn(reactions[key] ?? [], emoji) };
+			throw e;
+		}
+	}
+
+	async function openViewer(i: number, path: string) {
+		await loadViewer();
+		morphOpen(path, () => (viewerIndex = i));
 	}
 
 	// --- Share / Copy ---
@@ -628,7 +642,7 @@
 					{selectionMode}
 					{thumbWidth}
 					eventTag={tagFor(item.name)}
-					onTap={() => (viewerIndex = i)}
+					onTap={() => void openViewer(i, item.name)}
 					onLongPress={() => toggleSelection(item.name)}
 				/>
 			{/each}
@@ -672,7 +686,8 @@
 			{reactions}
 			hasPrevDay={days.indexOf(day) > 0}
 			hasNextDay={days.indexOf(day) < days.length - 1}
-			onClose={() => (viewerIndex = null)}
+			onClose={() => morphClose(() => (viewerIndex = null))}
+			{thumbWidth}
 			onReactionToggle={handleReactionToggle}
 			onGetUrl={getUrl}
 			onShare={handleShare}

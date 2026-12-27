@@ -13,7 +13,8 @@
 	import { S } from '$lib/coffre-search-i18n';
 	import { toasts } from '$lib/toast.svelte';
 	import FileTile from './FileTile.svelte';
-	import FileViewer from './FileViewer.svelte';
+	import FileViewer, { loadViewer } from './FileViewerLazy.svelte';
+	import { morphOpen, morphClose } from '$lib/view-transition';
 
 	interface Props {
 		/** Conservé par la page : on retrouve sa recherche en revenant d'un résultat. */
@@ -78,10 +79,11 @@
 
 	let viewerIndex = $state<number | null>(null);
 	let overlay: ReturnType<typeof pushOverlayEntry> | null = null;
-	function openViewer(i: number) {
-		viewerIndex = i;
+	async function openViewer(i: number) {
+		await loadViewer();
 		overlay?.dispose();
-		overlay = pushOverlayEntry(() => { viewerIndex = null; overlay = null; });
+		overlay = pushOverlayEntry(() => { morphClose(() => (viewerIndex = null)); overlay = null; });
+		morphOpen(flat[i], () => (viewerIndex = i));
 	}
 	onDestroy(() => overlay?.dispose());
 
@@ -96,6 +98,7 @@
 		onClose();
 	}
 	onMount(() => {
+		void loadViewer();
 		window.addEventListener('keydown', onKey);
 		// En revenant d'un résultat on ne rouvre pas le clavier du téléphone.
 		if (!search.q) input?.focus();

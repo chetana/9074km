@@ -115,6 +115,7 @@
 	role={selectionMode ? 'checkbox' : 'button'}
 	aria-checked={selectionMode ? selected : undefined}
 	aria-label={label}
+	data-media={name}
 	tabindex="0"
 	onpointerdown={onPointerDown}
 	onpointermove={onPointerMove}
