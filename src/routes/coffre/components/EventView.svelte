@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { Ellipsis, MapPin, Pencil, Trash2, Image as ImageIcon, CircleCheck, WifiOff, Images, Play, Sparkles } from 'lucide-svelte';
-	import BottomSheet from '$lib/BottomSheet.svelte';
+	import { Ellipsis, MapPin, CircleCheck, WifiOff, Images, Play, Sparkles } from 'lucide-svelte';
 	import { fetchReactions } from '$lib/api';
 	import { toggleIn } from '$lib/selection';
 	import { createMediaViewer } from '$lib/media-viewer.svelte';
 	import { filterMedia, mediaKindCounts, type MediaKindFilter, type SortOrder } from '$lib/coffre-search';
 	import { eventsStore } from '$lib/events.svelte';
 	import {
-		fetchEventMedia, cachedEventMedia, patchEvent, deleteEvent, EventApiError, fetchDatesMediaCount, attachDatesMedia
+		fetchEventMedia, cachedEventMedia, patchEvent, deleteEvent, EventApiError
 	} from '$lib/events-api';
 	import type { EventDTO } from '$lib/events-types';
 	import { T } from '$lib/events-i18n';
@@ -37,9 +36,6 @@
 	let failed = $state(false);
 	let offline = $state(false);
 	let menuOpen = $state(false);
-	let rangeCount = $state<number | null>(null); // photos non classées des dates (serveur) ; null = inconnu
-	let confirmingRange = $state(false);
-	let confirmingDelete = $state(false); // confirmation dans le menu avant de supprimer (le toast Annuler 5 s reste ensuite)
 	let selected = $state(new Set<string>());
 	let selecting = $state(false);
 	let coverPick = $state(false);
@@ -170,35 +166,13 @@
 		} catch (e) { fail(e); }
 	}
 
-	// Compteur calculé côté serveur à l'ouverture du menu ; l'action est désactivée à 0 (ou inconnu).
-	$effect(() => {
-		if (!menuOpen) return;
-		rangeCount = null;
-		fetchDatesMediaCount(eventId).then((n) => (rangeCount = n)).catch(() => (rangeCount = null));
-	});
-
-	async function attachRange() {
-		confirmingRange = false;
-		menuOpen = false;
-		if (!guardOnline()) return;
-		try {
-			const n = await attachDatesMedia(eventId);
-			if (n === 0) toasts.push({ message: T.addByDatesNone.fr, messageKh: T.addByDatesNone.kh });
-			else toasts.push({ message: T.addByDatesDone.fr.replace('{n}', String(n)), messageKh: T.addByDatesDone.kh.replace('{n}', String(n)) });
-			await loadMedia();
-			void eventsStore.load();
-		} catch (e) { fail(e); }
-	}
-
 	function startCoverPick() {
-		menuOpen = false;
 		enterSelection();
 		selected = new Set();
 		coverPick = true;
 	}
 
 	function deleteThisEvent() {
-		menuOpen = false;
 		if (!ev || !guardOnline()) return;
 		const snapshot = ev;
 		eventsStore.remove(snapshot.id);
@@ -241,6 +215,21 @@
 	}
 
 	const flat = $derived(days.flatMap((d) => d.paths));
+
+	// Menu ⋯, puis partage / ZIP / vidéo souvenir : chargés à la demande.
+	let Menu = $state<typeof import('./EventMenu.svelte').default | null>(null);
+	let Extras = $state<typeof import('./EventExtras.svelte').default | null>(null);
+	let extra = $state<'share' | 'zip' | 'video' | null>(null);
+	async function openMenu() {
+		menuOpen = true;
+		Menu ??= (await import('./EventMenu.svelte').catch(fail))?.default ?? null;
+	}
+	async function pickExtra(x: 'share' | 'zip' | 'video') {
+		menuOpen = false;
+		if (!guardOnline()) return;
+		Extras ??= (await import('./EventExtras.svelte').catch(fail))?.default ?? null;
+		extra = x;
+	}
 
 	const names = $derived(ev ? displayNames(ev, readerLang) : null);
 	const range = $derived(ev ? heroDate(ev.dates.start, ev.dates.end) : null);
@@ -347,7 +336,7 @@
 		<header class="hero" style={colorStyle(ev.color)}>
 			<HeroPhotos photos={heroPhotos.length ? heroPhotos : ev.cover ? [ev.cover] : []} suspended={viewerIndex !== null || slideshowOpen || menuOpen} />
 			<span class="veil"></span>
-			<button class="round more" onclick={() => (menuOpen = true)} aria-label="{T.more.fr} · {T.more.kh}"><Ellipsis size={22} /></button>
+			<button class="round more" onclick={openMenu} aria-label="{T.more.fr} · {T.more.kh}"><Ellipsis size={22} /></button>
 			<div class="hero-txt">
 				{#if ev.emoji}<span class="emoji" aria-hidden="true">{ev.emoji}</span>{/if}
 				<h2 class="title" lang={names.primaryLang}>{names.primary}</h2>
@@ -497,41 +486,23 @@
 	{/if}
 </div>
 
-<BottomSheet open={menuOpen} onclose={() => { menuOpen = false; confirmingDelete = false; confirmingRange = false; }}>
-	<div class="menu">
-		<button class="mi" onclick={() => { menuOpen = false; if (ev) onEdit(ev); }}><Pencil size={20} /><span class="mi-txt"><span>{T.edit.fr}</span><span class="kh" lang="km">{T.edit.kh}</span></span></button>
-		<button class="mi" onclick={startCoverPick}><ImageIcon size={20} /><span class="mi-txt"><span>{T.cover.fr}</span><span class="kh" lang="km">{T.cover.kh}</span></span></button>
-		<button class="mi" onclick={() => { menuOpen = false; void setCover(null); }}><ImageIcon size={20} /><span class="mi-txt"><span>{T.autoCover.fr}</span><span class="kh" lang="km">{T.autoCover.kh}</span></span></button>
-		{#if confirmingRange}
-			<div class="confirm" role="alertdialog" aria-label={T.addByDates.fr}>
-				<p class="confirm-q">{T.addByDatesQ.fr.replace('{n}', String(rangeCount ?? 0))}</p>
-				<p class="confirm-q kh" lang="km">{T.addByDatesQ.kh.replace('{n}', String(rangeCount ?? 0))}</p>
-				<p class="confirm-note">{T.addByDatesNote.fr} · <span lang="km">{T.addByDatesNote.kh}</span></p>
-				<div class="confirm-btns">
-					<button class="mi" onclick={attachRange}><Images size={20} /><span class="mi-txt"><span>{T.addConfirm.fr}</span><span class="kh" lang="km">{T.addConfirm.kh}</span></span></button>
-					<button class="mi" onclick={() => (confirmingRange = false)}><span class="mi-txt"><span>{T.cancel.fr}</span><span class="kh" lang="km">{T.cancel.kh}</span></span></button>
-				</div>
-			</div>
-		{:else}
-			<button class="mi add-range" disabled={!rangeCount} onclick={() => (confirmingRange = true)}><Images size={20} /><span class="mi-txt"><span>{T.addByDates.fr} ({rangeCount ?? '…'})</span><span class="kh" lang="km">{T.addByDates.kh}</span></span></button>
-		{/if}
-		{#if confirmingDelete}
-			<div class="confirm" role="alertdialog" aria-label={T.confirmDelete.fr}>
-				<p class="confirm-q">{T.confirmDelete.fr}</p>
-				<p class="confirm-q kh" lang="km">{T.confirmDelete.kh}</p>
-				<p class="confirm-note">{T.deleteNote.fr} · <span lang="km">{T.deleteNote.kh}</span></p>
-				<div class="confirm-btns">
-					<button class="mi danger solid" onclick={() => { confirmingDelete = false; deleteThisEvent(); }}><Trash2 size={20} /><span class="mi-txt"><span>{T.delete.fr}</span><span class="kh" lang="km">{T.delete.kh}</span></span></button>
-					<button class="mi" onclick={() => (confirmingDelete = false)}><span class="mi-txt"><span>{T.cancel.fr}</span><span class="kh" lang="km">{T.cancel.kh}</span></span></button>
-				</div>
-			</div>
-		{:else}
-			<button class="mi danger" onclick={() => (confirmingDelete = true)}><Trash2 size={20} /><span class="mi-txt"><span>{T.delete.fr}</span><span class="kh" lang="km">{T.delete.kh}</span></span></button>
-		{/if}
-	</div>
-</BottomSheet>
 
-
+{#if menuOpen && Menu}
+	<Menu
+		{eventId}
+		onClose={() => (menuOpen = false)}
+		onEdit={() => onEdit(ev!)}
+		onCoverPick={startCoverPick}
+		onAutoCover={() => setCover(null)}
+		onAttached={loadMedia}
+		{guardOnline} {fail}
+		onDelete={deleteThisEvent}
+		onExtra={pickExtra}
+	/>
+{/if}
+{#if extra && Extras && ev}
+	<Extras mode={extra} {ev} photos={slideOrder(visible)} onClose={() => (extra = null)} onSlideshow={openSlideshow} />
+{/if}
 
 <style>
 	.event-view { display: flex; flex-direction: column; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + var(--space-8)); }
@@ -603,18 +574,4 @@
 	.hint { font-size: var(--fs-md); }
 	.hint.kh { font-size: var(--fs-lg); }
 	.retry { min-height: var(--btn-tap); padding: 0 var(--space-6); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); font-weight: 600; display: inline-flex; gap: var(--space-2); align-items: center; }
-	.menu { display: flex; flex-direction: column; gap: var(--space-1); }
-	.mi { display: flex; align-items: center; gap: var(--space-3); min-height: 3.25rem; padding: 0 var(--space-3); border-radius: var(--radius-md); font-size: var(--fs-lg); text-align: left; background: var(--surface-2); }
-	.mi .kh { font-size: var(--fs-xl); color: var(--text-secondary); line-height: var(--lh-kh); }
-	.mi-txt { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
-	.mi.solid .kh, .mi.danger.solid .mi-txt .kh { color: white; }
-	.mi:disabled { opacity: 0.55; }
-	.mi.danger { color: var(--accent-text); }
-	.mi.danger.solid { background: var(--accent-deep); color: white; }
-	.confirm { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--raised); text-align: center; }
-	.confirm-q { font-family: var(--font-display); font-size: var(--fs-xl); }
-	.confirm-q.kh { font-family: inherit; color: var(--text-secondary); line-height: var(--lh-kh); }
-	.confirm-note { font-size: var(--fs-md); color: var(--text-secondary); }
-	.confirm-note span { font-size: 1rem; }
-	.confirm-btns { display: flex; flex-direction: column; gap: var(--space-1); }
 </style>

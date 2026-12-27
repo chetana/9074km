@@ -8,7 +8,10 @@ const CHORDS = [
 const BAR_S = 6;
 const LEVEL = 0.07;
 
-export function createMusic(factory: () => AudioContext = () => new AudioContext()) {
+export function createMusic(
+	factory: () => AudioContext = () => new AudioContext(),
+	tap?: (ctx: AudioContext, master: AudioNode) => void // vidéo souvenir : capture du son
+) {
 	let ctx: AudioContext | null = null;
 	let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -42,6 +45,7 @@ export function createMusic(factory: () => AudioContext = () => new AudioContext
 				filter.frequency.value = 1400;
 				filter.connect(master);
 				master.connect(ctx.destination);
+				tap?.(ctx, master);
 
 				let bar = 0;
 				let nextAt = ctx.currentTime + 0.05;
