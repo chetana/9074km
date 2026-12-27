@@ -44,6 +44,14 @@
 		</p>
 	</header>
 
+	{#if data.summary}
+		<section class="summary" aria-label="En un coup d’œil · មើលយ៉ាងឆាប់រហ័ស">
+			<h2><span aria-hidden="true">✨</span> En un coup d’œil · <span class="kh" lang="km">មើលយ៉ាងឆាប់រហ័ស</span></h2>
+			<p>{data.summary.fr}</p>
+			<p class="kh" lang="km">{data.summary.kh}</p>
+		</section>
+	{/if}
+
 	{#if hero.length}
 		<div class="hero" role="group" aria-label="Photos à la une · រូបភាពលេចធ្លោ">
 			{#each hero as id (id)}
@@ -98,6 +106,10 @@
 	.share { position: relative; z-index: 1; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-3) calc(var(--space-8) + env(safe-area-inset-bottom, 0px)); }
 	.share > * { max-width: 60rem; margin-left: auto; margin-right: auto; }
 	header { text-align: center; background: color-mix(in srgb, var(--surface) 92%, transparent); border-radius: var(--radius-xl); padding: var(--space-4); box-shadow: var(--shadow-sm); }
+	.summary { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); background: color-mix(in srgb, var(--surface) 92%, transparent); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
+	.summary h2 { font-family: var(--font-display); font-size: var(--fs-lg); }
+	.summary p { font-size: var(--fs-md); margin-top: var(--space-1); }
+	.summary .kh { font-size: var(--fs-base); line-height: var(--lh-kh); }
 	.emoji { font-size: 2rem; line-height: 1; }
 	h1 { font-family: var(--font-display); font-size: var(--fs-3xl); line-height: 1.25; }
 	.title2 { font-size: var(--fs-xl); line-height: var(--lh-kh); color: var(--text-secondary); }

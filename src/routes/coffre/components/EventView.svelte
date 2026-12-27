@@ -85,7 +85,11 @@
 		}
 	}
 
+	// Résumé « en un coup d'œil » : chargé à la demande, absent si le chunk ne vient pas.
+	let Summary = $state<typeof import('./EventSummary.svelte').default | null>(null);
+
 	onMount(() => {
+		void import('./EventSummary.svelte').then((m) => (Summary = m.default), () => {});
 		void loadViewer();
 		const c = cachedEventMedia(eventId);
 		if (c) paths = c;
@@ -394,6 +398,10 @@
 				<span class="s-txt"><span>{T.select.fr}</span><span class="kh" lang="km">{T.select.kh}</span></span>
 			</button>
 		</div>
+	{/if}
+
+	{#if ev && visible.length > 0 && !loading && Summary}
+		{#key `${ev.version}:${visible.length}`}<Summary {eventId} />{/key}
 	{/if}
 
 	{#if ev && visible.length > 0}

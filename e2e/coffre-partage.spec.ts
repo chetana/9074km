@@ -49,6 +49,11 @@ test('partage public → visiteur anonyme → révocation ; ZIP ; vidéo souveni
 	const id = await seed(page, isMobile)
 	await page.goto(`/coffre?v=events&e=${id}`)
 	await expect(page.locator('.cell')).toHaveCount(11)
+	// Résumé : vraie base jetable (migration 006), IA coupée sur cette pile → gabarit, non mis en cache.
+	const summary = page.getByRole('region', { name: /En un coup d’œil/ })
+	await expect(summary).toContainText('« Week-end à Lyon » à Lyon : 10 photos et 1 vidéo sur 3 jours.')
+	await summary.getByRole('button', { name: /Régénérer/ }).click()
+	await expect(summary.getByRole('button', { name: /Régénérer/ })).toBeEnabled()
 	const menu = async (extra: string) => {
 		await page.locator('button.more').click()
 		await page.locator(`[data-extra=${extra}]`).click()
@@ -78,6 +83,10 @@ test('partage public → visiteur anonyme → révocation ; ZIP ; vidéo souveni
 	expect((await context.request.get(`${ANON}/api/coffre/events/${id}/share`)).status()).toBe(401)
 	const res = await visitor.goto(link, { waitUntil: 'networkidle' })
 	expect(res!.status()).toBe(200)
+	const shared = visitor.getByRole('region', { name: /En un coup d’œil/ })
+	await expect(shared).toContainText('10 photos et 1 vidéo sur 3 jours.')
+	await expect(shared.locator('[lang="km"]').last()).toContainText('រូបភាព 10')
+	if (isMobile) await visitor.screenshot({ path: `${SHOTS}/resume-partage-mobile.png` })
 	expect(res!.headers()['x-robots-tag']).toContain('noindex')
 	expect(res!.headers()['referrer-policy']).toBe('no-referrer')
 	await expect(visitor.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex, nofollow')

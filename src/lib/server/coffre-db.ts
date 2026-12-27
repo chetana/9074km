@@ -5,6 +5,7 @@ import MEDIA_SQL from '../../../scripts/sql/002-media.sql?raw'
 import SUGGESTIONS_SQL from '../../../scripts/sql/003-suggestions.sql?raw'
 import GIFTS_SQL from '../../../scripts/sql/004-gifts.sql?raw'
 import SHARES_SQL from '../../../scripts/sql/005-event-shares.sql?raw'
+import SUMMARIES_SQL from '../../../scripts/sql/006-event-summaries.sql?raw'
 
 /** Instructions SQL d'un fichier de migration : une par bloc terminé par `;` en fin de ligne. */
 export function splitSqlStatements(text: string): string[] {
@@ -17,7 +18,7 @@ export function splitSqlStatements(text: string): string[] {
     .filter(Boolean)
 }
 
-export const COFFRE_MIGRATIONS = [EVENTS_SQL, MEDIA_SQL, SUGGESTIONS_SQL, GIFTS_SQL, SHARES_SQL]
+export const COFFRE_MIGRATIONS = [EVENTS_SQL, MEDIA_SQL, SUGGESTIONS_SQL, GIFTS_SQL, SHARES_SQL, SUMMARIES_SQL]
 
 let ready: Promise<void> | null = null
 

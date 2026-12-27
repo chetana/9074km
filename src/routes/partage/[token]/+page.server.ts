@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit'
 import type { PageServerLoad } from './$types'
 import { findSharedEvent } from '$lib/server/share-store'
+import { publicSummary } from '$lib/server/event-summary-service'
 import { mediaId } from '$lib/server/share-token'
 import { isVideoPath } from '$lib/slideshow'
 import { heroDate } from '$lib/event-hero'
@@ -17,6 +18,7 @@ export const load: PageServerLoad = async ({ params, setHeaders }) => {
     range: heroDate(ev.dates.start, ev.dates.end),
     event: { names: { fr: ev.names.fr, kh: ev.names.kh }, dates: ev.dates, place: ev.place, emoji: ev.emoji },
     media,
+    summary: await publicSummary(ev),
     cover: cover >= 0 ? media[cover].id : null,
   }
 }
