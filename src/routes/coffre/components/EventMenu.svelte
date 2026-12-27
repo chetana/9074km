@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Menu ⋯ d'un évènement, chargé à la première ouverture (budget du bundle initial).
-	import { Pencil, Trash2, Image as ImageIcon, Images, Link2, FileArchive, Clapperboard } from 'lucide-svelte';
+	import { Pencil, Trash2, Image as ImageIcon, Images, Link2, FileArchive, Clapperboard, Sparkles } from 'lucide-svelte';
 	import { onMount } from 'svelte';
 	import { fetchDatesMediaCount, attachDatesMedia } from '$lib/events-api';
 	import { eventsStore } from '$lib/events.svelte';
@@ -8,8 +8,9 @@
 	import BottomSheet from '$lib/BottomSheet.svelte';
 	import { T } from '$lib/events-i18n';
 	import { S } from '$lib/share-i18n';
+	import { Q } from '$lib/quality-i18n';
 
-	type Extra = 'share' | 'zip' | 'video';
+	type Extra = 'share' | 'zip' | 'video' | 'quality';
 	interface Props {
 		eventId: number;
 		onClose: () => void;
@@ -40,7 +41,7 @@
 			void eventsStore.load();
 		} catch (e) { fail(e); }
 	}
-	const extras = [{ id: 'share', label: S.share, Icon: Link2 }, { id: 'video', label: S.video, Icon: Clapperboard }, { id: 'zip', label: S.zip, Icon: FileArchive }] as const;
+	const extras = [{ id: 'quality', label: Q.title, Icon: Sparkles }, { id: 'share', label: S.share, Icon: Link2 }, { id: 'video', label: S.video, Icon: Clapperboard }, { id: 'zip', label: S.zip, Icon: FileArchive }] as const;
 </script>
 
 <BottomSheet open onclose={onClose}>

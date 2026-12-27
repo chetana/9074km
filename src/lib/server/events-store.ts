@@ -268,6 +268,7 @@ export async function eventsForDate(d: string, today: string): Promise<{ events:
 export async function forgetMediaPath(path: string): Promise<void> {
   await getDB().transaction(async (tx) => {
     await tx.execute(sql`DELETE FROM event_media WHERE media_path = ${path}`)
+    await tx.execute(sql`DELETE FROM media_quality WHERE media_path = ${path}`) // le même nom ré-envoyé sera réanalysé
     await tx.execute(sql`UPDATE events SET cover_path = NULL WHERE cover_path = ${path}`)
   })
 }

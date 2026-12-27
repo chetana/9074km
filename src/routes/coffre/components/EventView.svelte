@@ -236,12 +236,12 @@
 	// Menu ⋯, puis partage / ZIP / vidéo souvenir : chargés à la demande.
 	let Menu = $state<typeof import('./EventMenu.svelte').default | null>(null);
 	let Extras = $state<typeof import('./EventExtras.svelte').default | null>(null);
-	let extra = $state<'share' | 'zip' | 'video' | null>(null);
+	let extra = $state<'share' | 'zip' | 'video' | 'quality' | null>(null);
 	async function openMenu() {
 		menuOpen = true;
 		Menu ??= (await import('./EventMenu.svelte').catch(fail))?.default ?? null;
 	}
-	async function pickExtra(x: 'share' | 'zip' | 'video') {
+	async function pickExtra(x: NonNullable<typeof extra>) {
 		menuOpen = false;
 		if (!guardOnline()) return;
 		Extras ??= (await import('./EventExtras.svelte').catch(fail))?.default ?? null;

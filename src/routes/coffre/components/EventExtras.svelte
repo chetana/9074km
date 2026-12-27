@@ -9,7 +9,7 @@
 
 	import type { EventDTO } from '$lib/events-types';
 
-	type Mode = 'share' | 'zip' | 'video';
+	type Mode = 'share' | 'zip' | 'video' | 'quality';
 	interface Props {
 		mode: Mode;
 		ev: EventDTO;
@@ -26,6 +26,7 @@
 	let expiry = $state<'7d' | '30d' | 'never'>('30d');
 	let confirming = $state(false);
 	let Video = $state<typeof import('./SouvenirVideo.svelte').default | null>(null);
+	let Quality = $state<typeof import('./QualityPanel.svelte').default | null>(null);
 	const canSend = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 	const expiries = [{ id: '7d', label: S.d7 }, { id: '30d', label: S.d30 }, { id: 'never', label: S.never }] as const;
 
@@ -100,6 +101,10 @@
 		return () => { window.removeEventListener('keydown', esc); overlay?.dispose(); };
 	});
 	onMount(() => {
+		if (mode !== 'quality') return;
+		import('./QualityPanel.svelte').then((m) => (Quality = m.default)).catch(() => { say(S.netError); onClose(); });
+	});
+	onMount(() => {
 		if (mode !== 'video') return;
 		import('./SouvenirVideo.svelte').then((m) => (Video = m.default)).catch(() => { say(S.netError); onClose(); });
 	});
@@ -110,6 +115,8 @@
 		<span class="spin" aria-hidden="true"><LoaderCircle size={22} /></span>
 		<span class="txt"><span>{S.zipPreparing.fr}</span><span class="kh" lang="km">{S.zipPreparing.kh}</span></span>
 	</div>
+{:else if mode === 'quality'}
+	{#if Quality}<Quality {ev} {onClose} />{/if}
 {:else if mode === 'video'}
 	{#if Video}<Video {photos} cover={ev.cover} title={ev.names} onClose={() => onClose()} {onSlideshow} />{/if}
 {:else}
